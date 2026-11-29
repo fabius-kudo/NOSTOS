@@ -50,6 +50,8 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdStatus(tShip *pstShip, int nArgc, char *ppsArgv[]);
 
+int totalProvisions(const tShip *pstShip);
+int isStranded(const tShip *pstShip);
 void releaseShip(tShip *pstShip);
 
 #endif
