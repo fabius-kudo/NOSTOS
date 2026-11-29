@@ -7,16 +7,9 @@
  * @Date : 11/11/26
  *
  ***********************************************/
-
 #define _GNU_SOURCE
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
 #include "island_service.h"
-
-#define MAP_PRICE 50
 
 /***********************************************
  *
@@ -32,8 +25,7 @@ void leavePort(tIslandSession *pstSession) {
     char *psMsg = NULL;
     tPortState eBefore;
 
-    // If the ship was docked, its dock is handed to the oldest waiting ship,
-    // which has already been sent DOCKED when this call returns
+    //dock that was occupied to give the oldest waiting ship
     eBefore = portLeave(pstSession->pstPort, &pstSession->stShip, &psNext);
 
     if (eBefore == PORT_DOCKED) {
@@ -93,11 +85,9 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // portArrive takes a free dock or adds the ship to the waiting list, and
-    // sends the answer (DOCKED or WAIT) itself
+    //take free dock or joing queue
     nRes = portArrive(pstSession->pstPort, &pstSession->stShip, pstSession->psShipName);
     if (nRes < 0) {
-        // The ship is gone: serveShip takes it out of the port
         return -1;
     }
     if (nRes == 1) {
@@ -108,8 +98,7 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
-    // Port full. The thread does not sleep: it goes back to reading the
-    // socket, and the ship that frees a dock will send the DOCKED
+    //port full
     if (asprintf(&psMsg, ">>> Port full. %s waiting offshore in the FIFO queue.\n", pstSession->psShipName) < 0) {
         psMsg = NULL;
     }
@@ -131,7 +120,7 @@ int handleLeave(tIslandSession *pstSession) {
         return 0;
     }
 
-    // Gives the dock to the oldest waiting ship
+    //Gives the dock to the oldest waiting ship
     leavePort(pstSession);
     sendTextFrame(pstSession->nFd, TYPE_ISLAND_LEAVE, FLAGS_OK, "OK");
     return -1;
@@ -163,7 +152,6 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
         return;
     }
 
-    // The routes never change after startup, so they are read without a lock
     const tIsland *pstIsland = pstSession->pstIsland;
     int nTotal = pstIsland->nNumRoutes;
 
@@ -176,7 +164,7 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
         return;
     }
 
-    // One frame for each route
+    //1 frame for each route
     for (int i = 0; i < nTotal; i++) {
         nLen = snprintf(sReply, sizeof(sReply), "OK&50&%d&%d&%s&%s&%d", i + 1, nTotal,
                         pstIsland->pstRoutes[i].psName, pstIsland->pstRoutes[i].psIpAddress,
@@ -207,21 +195,19 @@ void handleListMarket(tIslandSession *pstSession) {
         return;
     }
 
-    // The copy is made under the stock lock; the frames are sent after it is released
     pstList = stockSnapshot(pstSession->pstStock, &nNum);
     if (pstList == NULL) {
         sendTextFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_ERR, "INTERNAL_ERROR");
         return;
     }
 
-    // Every product plus the map entry
+    //plus map entry
     nTotal = nNum + 1;
     for (int i = 0; i < nNum; i++) {
         nLen = snprintf(sData, sizeof(sData), "%d&%d&%s&%d&%d",
                         i + 1, nTotal, pstList[i].sName, pstList[i].nQuantity, pstList[i].nPrice);
         if (nLen < 0 || nLen > FRAME_DATA_SIZE ||
             sendFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_OK, sData, nLen) != 0) {
-            // The ship is gone: serveShip notices it on the next read
             free(pstList);
             return;
         }
@@ -280,7 +266,6 @@ int parseTrade(const tFrame *pstFrame, char *psData, int nSize, char **ppsProduc
         return -1;
     }
 
-    // A zero or negative amount is rejected later by the stock
     *pnAmount = atoi(psAmount);
     return 0;
 }
@@ -316,7 +301,6 @@ void handleTrade(tIslandSession *pstSession, const tFrame *pstFrame, int nIsBuy)
         return;
     }
 
-    // The stock locks its own mutex inside these calls
     if (nIsBuy) {
         eRes = stockBuy(pstSession->pstStock, psProduct, nAmount, &nMoney, sCanonical);
     } else {
@@ -405,7 +389,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // DELIVERY transfer: the object is stored in the folder of the island
+    //DELIVERY: object is stored in the folder of the island
     nRes = receiveFile(pstSession->nFd, "DELIVERY", pstIsland->psPath, &psReceived, NULL);
     if (nRes == TRANSFER_LOST) {
         printF(">>> The transfer was interrupted. Nothing has been accepted.\n");
@@ -423,7 +407,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // The stamped copy gets its own name, so the received image is kept as it arrived
+    //copy name, so thats its seperate
     if (asprintf(&psSigned, "%s/signed_%s", pstIsland->psPath, baseName(psReceived)) < 0) {
         psSigned = NULL;
     }
@@ -444,7 +428,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // SIGNED transfer: the island sends as a server
+    //SIGNED: the island sends as a server
     nRes = sendFile(pstSession->nFd, "SIGNED", psSigned, nSize, sMd5, 1, NULL);
     free(psSigned);
     if (nRes == TRANSFER_LOST) {
@@ -476,9 +460,6 @@ void serveShip(tIslandSession *pstSession) {
     int nEnd = 0;
 
     while (!nEnd) {
-        // Docked and waiting ships are both read here, so a ship that
-        // disconnects is noticed at once, also while it waits for a dock.
-        // 0 = the ship closed the connection or crashed, -1 = error
         if (recvFrame(pstSession->nFd, &stFrame) <= 0) {
             break;
         }
@@ -514,9 +495,6 @@ void serveShip(tIslandSession *pstSession) {
         }
     }
 
-    // A ship that vanishes while docked must free its dock, and one that
-    // vanishes while waiting must leave the list. Nothing happens here if it
-    // already left with handleLeave or never arrived
     leavePort(pstSession);
     free(pstSession->psShipName);
     pstSession->psShipName = NULL;
