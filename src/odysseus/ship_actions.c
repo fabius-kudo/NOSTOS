@@ -130,6 +130,19 @@ void clearVoyage(tShip *pstShip) {
 }
 
 /***********************************************
+ * @Name: isStranded
+ * @Def: Checks whether the ship can no longer continue: no gold, no
+ *       provisions and no delivered object waiting for its reward.
+ * @Arg: In: pstShip ship state
+ * @Ret: 1 if the ship is stranded, 0 otherwise.
+ ***********************************************/
+int isStranded(const tShip *pstShip) {
+    int nCanClaim = pstShip->nHasVoyage && pstShip->stVoyage.nDelivered;
+
+    return pstShip->nMoney <= 0 && totalProvisions(pstShip) <= 0 && !nCanClaim;
+}
+
+/***********************************************
  * @Name: releaseShip
  * @Def: Closes any open connection and frees everything the ship owns:
  *       location, voyage, known islands and routes, and the parsed config.
@@ -593,6 +606,37 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
 }
 
 /***********************************************
+ * @Name: sailToIthaca
+ * @Def: SAIL Ithaca from an island. Leaves the island's port and sails
+ *       home. Ithaca has no market, so the ship arrives unconnected and
+ *       uses CONNECT ITHACA to enter its port.
+ * @Arg: In/Out: pstShip ship state
+ * @Ret: 0 if the ship arrived, -1 otherwise (message already printed).
+ ***********************************************/
+int sailToIthaca(tShip *pstShip) {
+    char *psMsg = NULL;
+
+    if (strcasecmp(pstShip->psLocation, "Ithaca") == 0) {
+        printF("We are already in Ithaca.\n");
+        return -1;
+    }
+
+    if (asprintf(&psMsg, "Leaving %s...\nSailing to Ithaca...\n", pstShip->psLocation) < 0) {
+        psMsg = NULL;
+    }
+    printAndFree(psMsg);
+    leaveCurrentPort(pstShip);
+
+    if (setLocation(pstShip, "Ithaca") < 0) {
+        printF("Error: out of memory.\n");
+        return -1;
+    }
+    saveState(pstShip);
+    printF("\nWe have reached the shores of Ithaca.\nUse CONNECT ITHACA to enter the port.\n");
+    return 0;
+}
+
+/***********************************************
  * @Name: cmdSail
  * @Def: SAIL <island>. From Ithaca only the starting island (Aeaea) is
  *       valid; from an island, only a known direct route. Leaves the current
@@ -614,6 +658,11 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     if (pstShip->psLocation == NULL || pstShip->psLocation[0] == '\0') {
         printF("Error: you are not at any port.\n");
         return -1;
+    }
+
+    // Going home is always possible from an island
+    if (strcasecmp(ppsArgv[0], "Ithaca") == 0) {
+        return sailToIthaca(pstShip);
     }
 
     int nFromIthaca = (strcasecmp(pstShip->psLocation, "Ithaca") == 0);
