@@ -23,12 +23,12 @@
 #include "custom_io.h"
 
 // Constant Declarations
-#define MD5_LENGTH 32               // hexadecimal characters printed by md5sum
+#define MD5_LENGTH 32
 
 // Results of a transfer
-#define TRANSFER_OK 0               // file sent/received and verified
-#define TRANSFER_REJECTED 1         // the other side refused it or the check failed; the connection is still usable
-#define TRANSFER_LOST -1            // the connection failed, got out of step or was stopped; it must be closed
+#define TRANSFER_OK 0
+#define TRANSFER_REJECTED 1
+#define TRANSFER_LOST -1
 
 //Prototypes
 int computeMd5(const char *psPath, char *psMd5);
