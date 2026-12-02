@@ -26,19 +26,19 @@
 #include "ship_state.h"
 
 // Constants
-#define RATION_INTERVAL_MS 5000     // while waiting offshore, one ration is eaten every full 5 s
-#define RATION_KG 7                 // kilograms of food consumed per ration
-#define MAP_PRICE 50                // fixed price of any island's map, in gold
+#define RATION_INTERVAL_MS 5000     //time between eating while waiting
+#define RATION_KG 7                 //kg of food consumed per ration
+#define MAP_PRICE 50                //fixed price of map (in gold)
 
-// --- Ithaca ---
+//Ithaca
 int cmdConnectIthaca(tShip *pstShip, int argc, char *argv[]);
 int cmdListVoyages(tShip *pContext, int nArgc, char *ppsArgv[]);
 int cmdAcceptVoyage(tShip *pstShip, int nArgc, char *ppsArgv[]);
 
-// --- Sailing ---
+//Sailing
 int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]);
 
-// --- Island market ---
+//Island market
 int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdBuy(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdSell(tShip *pstShip, int nArgc, char *ppsArgv[]);
@@ -46,7 +46,7 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]);
 
-// --- Local commands (no frames sent) ---
+//Local commands (no frames sent)
 int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]);
 int cmdStatus(tShip *pstShip, int nArgc, char *ppsArgv[]);
 

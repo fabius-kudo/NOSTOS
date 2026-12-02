@@ -90,6 +90,7 @@ int isWord(const char *psToken, const char *psWord) {
  *
  ***********************************************/
 tCmdId findCommand(char *ppsTokens[], int nTokenCount, int *pnNameWords) {
+    //check two-word commands
     if (nTokenCount >= 2) {
         *pnNameWords = 2;
         if (isWord(ppsTokens[0], "CONNECT") && isWord(ppsTokens[1], "ITHACA")) {
@@ -106,6 +107,7 @@ tCmdId findCommand(char *ppsTokens[], int nTokenCount, int *pnNameWords) {
         }
     }
 
+    //check one-word commands
     *pnNameWords = 1;
     if (isWord(ppsTokens[0], "ACCEPT")) {
         return CMD_ACCEPT;
@@ -305,17 +307,21 @@ void processLine(tShip *pstShip, char *ppsTokens[], int nTokenCount) {
         return;
     }
 
+    //find command
     eId = findCommand(ppsTokens, nTokenCount, &nNameWords);
     if (eId == CMD_UNKNOWN) {
         printF(MSG_UNKNOWN_COMMAND);
         return;
     }
 
+    //validate command arguments
     ppsArgs = &ppsTokens[nNameWords];
     nGivenArgs = nTokenCount - nNameWords;
 
     if (!checkArguments(eId, nGivenArgs, ppsArgs)) {
         return;
     }
+
+    //execute command
     executeCommand(pstShip, eId, nGivenArgs, ppsArgs);
 }

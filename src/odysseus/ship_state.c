@@ -83,7 +83,7 @@ void writeText(int nFd, const char *psText, int *pnOk) {
  ***********************************************/
 int saveShipState(const tShip *pstShip) {
     const tActiveVoyage *pstV = &pstShip->stVoyage;
-    char *psPath = statePath(pstShip);
+    char *psPath = statePath(pstShip);  //get file path
     int nOk = 1;
     int nFd;
 
@@ -96,6 +96,7 @@ int saveShipState(const tShip *pstShip) {
         return -1;
     }
 
+    //write curent ship info into the state file
     writeInt(nFd, STATE_MARKER, &nOk);
     writeInt(nFd, pstShip->nMoney, &nOk);
     writeInt(nFd, pstShip->stConfig.nNumFoodItems, &nOk);
@@ -112,15 +113,20 @@ int saveShipState(const tShip *pstShip) {
     writeText(nFd, pstV->psObjectPath, &nOk);
     writeText(nFd, pstV->psSignedPath, &nOk);
 
+    //write food info 
     for (int i = 0; i < pstShip->stConfig.nNumFoodItems; i++) {
         writeText(nFd, pstShip->stConfig.pstFoodSupplies[i].psProduct, &nOk);
         writeInt(nFd, pstShip->stConfig.pstFoodSupplies[i].nQuantity, &nOk);
     }
+
+    //write discovered islands
     for (int i = 0; i < pstShip->nNumIslands; i++) {
         writeText(nFd, pstShip->pstIslands[i].sName, &nOk);
         writeText(nFd, pstShip->pstIslands[i].sIp, &nOk);
         writeInt(nFd, pstShip->pstIslands[i].nPort, &nOk);
     }
+
+    //write discovered routes
     for (int i = 0; i < pstShip->nNumRoutes; i++) {
         writeText(nFd, pstShip->pstRoutes[i].sA, &nOk);
         writeText(nFd, pstShip->pstRoutes[i].sB, &nOk);
@@ -249,8 +255,8 @@ int readState(int nFd, tShip *pstNew) {
            readText(nFd, &pstNew->stVoyage.psObjectPath) == 0 &&
            readText(nFd, &pstNew->stVoyage.psSignedPath) == 0);
 
-    // The arrays are allocated whole and counted up as they are filled, so
-    // freeLoaded only frees the entries that were really read
+
+    //get food info
     if (nOk && nNumFood > 0) {
         pstNew->stConfig.pstFoodSupplies = malloc(sizeof(tFood) * nNumFood);
         nOk = (pstNew->stConfig.pstFoodSupplies != NULL);
@@ -266,15 +272,15 @@ int readState(int nFd, tShip *pstNew) {
         }
     }
 
+    //get island info
     if (nOk) {
         pstNew->pstIslands = malloc(sizeof(tKnownIsland) * nNumIslands);
         nOk = (pstNew->pstIslands != NULL);
     }
     for (int i = 0; nOk && i < nNumIslands; i++) {
         tKnownIsland *pstIsland = &pstNew->pstIslands[i];
-        pstIsland->sIp = NULL;
-        nOk = (readText(nFd, &pstIsland->sName) == 0 && readText(nFd, &pstIsland->sIp) == 0 &&
-               pstIsland->sName != NULL && pstIsland->sIp != NULL);
+        pstIsland->sIp = NULL;  //in case reading name fails
+        nOk = (readText(nFd, &pstIsland->sName) == 0 && readText(nFd, &pstIsland->sIp) == 0 && pstIsland->sName != NULL && pstIsland->sIp != NULL);
         if (nOk) {
             pstNew->nNumIslands++;
             nOk = (readInt(nFd, &pstIsland->nPort) == 0);
@@ -284,15 +290,15 @@ int readState(int nFd, tShip *pstNew) {
         }
     }
 
+    //get route info
     if (nOk && nNumRoutes > 0) {
         pstNew->pstRoutes = malloc(sizeof(tKnownRoute) * nNumRoutes);
         nOk = (pstNew->pstRoutes != NULL);
     }
     for (int i = 0; nOk && i < nNumRoutes; i++) {
         tKnownRoute *pstRoute = &pstNew->pstRoutes[i];
-        pstRoute->sB = NULL;
-        nOk = (readText(nFd, &pstRoute->sA) == 0 && readText(nFd, &pstRoute->sB) == 0 &&
-               pstRoute->sA != NULL && pstRoute->sB != NULL);
+        pstRoute->sB = NULL;    //in case reading sA fails
+        nOk = (readText(nFd, &pstRoute->sA) == 0 && readText(nFd, &pstRoute->sB) == 0 && pstRoute->sA != NULL && pstRoute->sB != NULL);
         if (nOk) {
             pstNew->nNumRoutes++;
         } else {
@@ -301,9 +307,7 @@ int readState(int nFd, tShip *pstNew) {
         }
     }
 
-    // A voyage needs its texts
-    if (nOk && pstNew->nHasVoyage &&
-        (pstNew->stVoyage.psObject == NULL || pstNew->stVoyage.psDestination == NULL)) {
+    if (nOk && pstNew->nHasVoyage && (pstNew->stVoyage.psObject == NULL || pstNew->stVoyage.psDestination == NULL)) {
         nOk = 0;
     }
 
@@ -359,18 +363,20 @@ int loadShipState(tShip *pstShip) {
     if (psPath == NULL) {
         return STATE_DAMAGED;
     }
+
     nFd = open(psPath, O_RDONLY);
     free(psPath);
     if (nFd < 0) {
         return STATE_NONE;
     }
+
     nRes = readState(nFd, &stNew);
     close(nFd);
     if (nRes != 0) {
         return STATE_DAMAGED;
     }
 
-    // The voyage only continues if its image is still on board
+    //voyage only continues if object is on ship
     if (stNew.nHasVoyage) {
         if (stNew.stVoyage.nDelivered) {
             nVoyageLost = !fileExists(stNew.stVoyage.psSignedPath);
@@ -378,6 +384,7 @@ int loadShipState(tShip *pstShip) {
             nVoyageLost = !fileExists(stNew.stVoyage.psObjectPath);
         }
     }
+
     if (nVoyageLost) {
         free(stNew.stVoyage.psObject);
         free(stNew.stVoyage.psDestination);
@@ -387,7 +394,7 @@ int loadShipState(tShip *pstShip) {
         stNew.nHasVoyage = 0;
     }
 
-    // Swap: the old progress (from the config) is freed, the saved one is kept
+    //swap config from file with previously saved progress
     memset(&stOld, 0, sizeof(stOld));
     stOld.psLocation = pstShip->psLocation;
     stOld.stVoyage = pstShip->stVoyage;
@@ -429,9 +436,11 @@ void deleteShipState(const tShip *pstShip) {
         unlink(psPath);
         free(psPath);
     }
+
     if (pstShip->stVoyage.psObjectPath != NULL) {
         unlink(pstShip->stVoyage.psObjectPath);
     }
+    
     if (pstShip->stVoyage.psSignedPath != NULL) {
         unlink(pstShip->stVoyage.psSignedPath);
     }

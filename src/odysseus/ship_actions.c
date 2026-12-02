@@ -22,7 +22,7 @@
 void sayError(const char *psReason) {
     char *psMsg = NULL;
     if (asprintf(&psMsg, "Error: %s\n", psReason) < 0) {
-        psMsg = NULL;                       // contents are undefined when asprintf fails
+        psMsg = NULL;   //contents are undefined when asprintf fails
     }
     printAndFree(psMsg);
 }
@@ -99,13 +99,19 @@ int setVoyage(tShip *pstShip, int nId, const char *psObject, const char *psDest,
         free(psDestCopy);
         return -1;
     }
+
+    //release previous voyage's strings
     free(pstShip->stVoyage.psObject);
     free(pstShip->stVoyage.psDestination);
     free(pstShip->stVoyage.psObjectPath);
     free(pstShip->stVoyage.psSignedPath);
+
+    //reset paths from old voyage
     pstShip->stVoyage.psObjectPath = NULL;
     pstShip->stVoyage.psSignedPath = NULL;
     pstShip->stVoyage.nDelivered = 0;
+
+    //store new voyage data
     pstShip->stVoyage.nId = nId;
     pstShip->stVoyage.psObject = psObjCopy;
     pstShip->stVoyage.psDestination = psDestCopy;
@@ -192,10 +198,10 @@ void leaveCurrentPort(tShip *pstShip) {
     int *pnFd;
     unsigned char ucType;
 
-    if (pstShip->nIthacaFd >= 0) {
+    if (pstShip->nIthacaFd >= 0) {  //leave ithaca
         pnFd = &pstShip->nIthacaFd;
         ucType = TYPE_DISCONNECT;
-    } else if (pstShip->nIslandFd >= 0) {
+    } else if (pstShip->nIslandFd >= 0) {   //leave island
         pnFd = &pstShip->nIslandFd;
         ucType = TYPE_ISLAND_LEAVE;
     } else {
@@ -209,7 +215,7 @@ void leaveCurrentPort(tShip *pstShip) {
     closeSocket(pnFd);
 }
 
-/* ---------- commands ---------- */
+// ---------- commands ---------
 
 /***********************************************
  * @Name: cmdConnectIthaca
@@ -231,15 +237,16 @@ int cmdConnectIthaca(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return 0;
     }
 
+    //leave island before going ithaca
     if (pstShip->nIslandFd >= 0) {
-    char *psMsg = NULL;
-    if (asprintf(&psMsg, "Leaving %s...\nReturning directly to Ithaca...\n",
-                 pstShip->psLocation ? pstShip->psLocation : "port") < 0) {
-        psMsg = NULL;
+        char *psMsg = NULL;
+        if (asprintf(&psMsg, "Leaving %s...\nReturning directly to Ithaca...\n",
+                    pstShip->psLocation ? pstShip->psLocation : "port") < 0) {
+            psMsg = NULL;
+        }
+        printAndFree(psMsg);
+        leaveCurrentPort(pstShip);
     }
-    printAndFree(psMsg);
-    leaveCurrentPort(pstShip);
-}
 
     int nFd = connectToServer(pstShip->stConfig.psIthacaIp, pstShip->stConfig.nIthacaPort);
     if (nFd < 0) {
@@ -247,25 +254,28 @@ int cmdConnectIthaca(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
-    if (sendFrame(nFd, TYPE_CONNECT_ITHACA, FLAG_REQUEST, 
-            pstShip->stConfig.psName, (int)strlen(pstShip->stConfig.psName)) != 0
+    //send connection frame and get response
+    if (sendFrame(nFd, TYPE_CONNECT_ITHACA, FLAG_REQUEST, pstShip->stConfig.psName, (int)strlen(pstShip->stConfig.psName)) != 0
             || recvFrame(nFd, &stReply) != 1) {
         printE("Error: connection to Ithaca lost.\n");
         closeSocket(&nFd);
         return -1;
     }
+
     if (stReply.ucFlags != FLAGS_OK) {
         frameDataToString(&stReply, sData, sizeof(sData));
-        sayError(sData);                    // the reason sent by Ithaca
+        sayError(sData);    //error from ithaca
         closeSocket(&nFd);
         return -1;
     }
 
+    //update ships current location
     if (setLocation(pstShip, "Ithaca") < 0) {
         printE("Error: out of memory.\n");
         closeSocket(&nFd);
         return -1;
     }
+
     pstShip->nIthacaFd = nFd;
     saveState(pstShip);
     printF("Connected to Ithaca.\n");
@@ -287,24 +297,28 @@ int cmdListVoyages(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
     tFrame stFrame;
     char sData[FRAME_DATA_SIZE + 1];
+    int nIndex, nTotal;
 
     if (pstShip->nIthacaFd < 0) {
         printF("Error: not connected to Ithaca.\n");
         return -1;
     }
+
     if (pstShip->nHasVoyage) {
         printF("Error: you already have an active voyage.\n");
         return -1;
     }
 
+    //request voyages from ithaca
     if (sendFrame(pstShip->nIthacaFd, TYPE_LIST_VOYAGES, FLAG_REQUEST, NULL, 0) != 0) {
         printF("Error: connection to Ithaca lost.\n");
         closeSocket(&pstShip->nIthacaFd);
         return -1;
     }
 
-    int nIndex = 0;
-    int nTotal = 1;
+    //loop to get all the voyages (one per frame)
+    nIndex = 0;
+    nTotal = 1;
     while (nIndex < nTotal) {
         if (recvFrame(pstShip->nIthacaFd, &stFrame) != 1) {
             printF("Error: connection to Ithaca lost.\n");
@@ -313,15 +327,16 @@ int cmdListVoyages(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         }
         frameDataToString(&stFrame, sData, sizeof(sData));
 
-        if (stFrame.ucFlags != FLAGS_OK) {              // error: data is the reason
+        if (stFrame.ucFlags != FLAGS_OK) {  // error: data is the reason
             sayError(sData);
             return -1;
         }
 
+        //split index&total&id&object&destination&reward
         char *psIndex = strtok(sData, "&");
         char *psTotal = strtok(NULL, "&");
 
-        if (psTotal == NULL) {                          // Ithaca sends just "0" when empty
+        if (psTotal == NULL) {  //ithaca has no voyages
             printF("No voyages available.\n");
             return 0;
         }
@@ -335,8 +350,10 @@ int cmdListVoyages(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return -1;
         }
 
+        //update loop counters
         nIndex = atoi(psIndex);
         nTotal = atoi(psTotal);
+
         if (nIndex <= 0 || nTotal <= 0) {
             printF("Error: malformed reply from Ithaca.\n");
             return -1;
@@ -378,13 +395,13 @@ int cmdAcceptVoyage(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("Error: not connected to Ithaca.\n");
         return -1;
     }
+
     if (pstShip->nHasVoyage) {
         printF("Error: you already have an active voyage.\n");
         return -1;
     }
 
-    if (sendFrame(pstShip->nIthacaFd, TYPE_ACCEPT, FLAG_REQUEST,
-                  ppsArgv[0], (int)strlen(ppsArgv[0])) != 0
+    if (sendFrame(pstShip->nIthacaFd, TYPE_ACCEPT, FLAG_REQUEST, ppsArgv[0], (int)strlen(ppsArgv[0])) != 0
         || recvFrame(pstShip->nIthacaFd, &stReply) != 1) {
         printF("Error: connection to Ithaca lost.\n");
         closeSocket(&pstShip->nIthacaFd);
@@ -393,21 +410,23 @@ int cmdAcceptVoyage(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     frameDataToString(&stReply, sData, sizeof(sData));
 
     if (stReply.ucFlags != FLAGS_OK) {
-        sayError(sData); // the reason sent by Ithaca
+        sayError(sData);
         return -1;
     }
 
-    // OK&<VoyageID>&<Object>&<Destination>&<Reward>
+    //split OK&<VoyageID>&<Object>&<Destination>&<Reward>
     char *psOk = strtok(sData, "&");
     char *psId = strtok(NULL, "&");
     char *psObject = strtok(NULL, "&");
     char *psDest = strtok(NULL, "&");
     char *psReward = strtok(NULL, "&");
+
     if (!psOk || !psId || !psObject || !psDest || !psReward) {
         printF("Error: malformed reply from Ithaca.\n");
         return -1;
     }
 
+    //update odysseus current voyage
     if (setVoyage(pstShip, atoi(psId), psObject, psDest, atoi(psReward)) < 0) {
         printE("Error: out of memory.\n");
         return -1;
@@ -420,7 +439,7 @@ int cmdAcceptVoyage(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    // Ithaca sends the object right after the OK
+    //ithaca sends the object after the OK
     nRes = receiveFile(pstShip->nIthacaFd, "OBJECT", pstShip->stConfig.psFilePath, &psPath, pstShip->pnStop);
     if (nRes != TRANSFER_OK) {
         if (nRes == TRANSFER_LOST) {
@@ -432,14 +451,15 @@ int cmdAcceptVoyage(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         clearVoyage(pstShip);
         return -1;
     }
+
+    //object is saved to ship
     pstShip->stVoyage.psObjectPath = psPath;
-    // Saved only now: the voyage counts once its object is on board
     saveState(pstShip);
     printF("Object transferred correctly.\n");
     return 0;
 }
 
-/* ---------- sailing ---------- */
+// ------- sailing ---------
 
 /***********************************************
  * @Name: findKnownIsland
@@ -502,7 +522,8 @@ int totalProvisions(const tShip *pstShip) {
 void consumeProvisions(tShip *pstShip, int nKg) {
     for (int i = 0; i < pstShip->stConfig.nNumFoodItems && nKg > 0; i++) {
         tFood *pstFood = &pstShip->stConfig.pstFoodSupplies[i];
-        if (pstFood->nQuantity < nKg) {
+
+        if (pstFood->nQuantity < nKg) {     //not enough of this item
             nKg -= pstFood->nQuantity;
             pstFood->nQuantity = 0;
         } else {
@@ -543,6 +564,7 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
 
     long nNextRation = nowMs() + RATION_INTERVAL_MS;
 
+    //make poll watch island socket
     astFds[0].fd = pstShip->nIslandFd;
     astFds[0].events = POLLIN;
 
@@ -553,10 +575,10 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
         }
 
         astFds[0].revents = 0;
-        int nRet = poll(astFds, 1, (int)nRemaining);
+        int nRet = poll(astFds, 1, (int)nRemaining);    //check if signal received or timeout
 
+        //a ctrl+c (EINTR) signal arrived or error
         if (nRet < 0) {
-            // EINTR = a signal arrived (CTRL+C); anything else is a real error
             pstShip->nShouldExit = 1;
             closeSocket(&pstShip->nIslandFd);
             return 0;
@@ -569,6 +591,8 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
                 return 0;
             }
             frameDataToString(&stFrame, sData, sizeof(sData));
+
+            //ok frame with "DOCKED" allows access
             if (stFrame.ucType == TYPE_ISLAND_ARRIVE && stFrame.ucFlags == FLAGS_OK && strcmp(sData, "DOCKED") == 0) {
                 psMsg = NULL;
                 if (asprintf(&psMsg, "\n>>> %s has granted access to the port.\n", psIsland) < 0) {
@@ -590,6 +614,7 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
         }
         printAndFree(psMsg);
 
+        //ship ran out of provisions
         if (totalProvisions(pstShip) <= 0) {
             psMsg = NULL;
             if (asprintf(&psMsg, "\nThe crew has run out of provisions.\nOdysseus %s has been lost at sea.\n", pstShip->stConfig.psName) < 0) {
@@ -597,7 +622,8 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
             }
             printAndFree(psMsg);
             closeSocket(&pstShip->nIslandFd);
-            // The mission and the object are lost: the next execution starts fresh
+
+            //voyage and the object are lost
             deleteShipState(pstShip);
             pstShip->nShouldExit = 1;
             return 0;
@@ -669,21 +695,19 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     const tKnownIsland *pstDest = findKnownIsland(pstShip, ppsArgv[0]);
     int nRejoin = 0;
 
-    // From Ithaca only the starting island is valid; from an island, only direct routes.
-    // A ship that is not connected (restored from a previous execution, or
-    // after a failed SAIL) can also go back into the port it is at.
     int nReachable = 0;
     if (pstDest != NULL) {
-        nRejoin = (pstShip->nIslandFd < 0 && pstShip->nIthacaFd < 0 &&
-                   strcasecmp(pstShip->psLocation, pstDest->sName) == 0);
-        if (nRejoin) {
+        //ship has no connection to ithaca or islands, already at the destination (restored from a previous execution, or after a failed SAIL)
+        nRejoin = (pstShip->nIslandFd < 0 && pstShip->nIthacaFd < 0 && strcasecmp(pstShip->psLocation, pstDest->sName) == 0);
+        if (nRejoin) {  
             nReachable = 1;
-        } else if (nFromIthaca) {
+        } else if (nFromIthaca) {   //from ithaca only initial island valid (from dat)
             nReachable = (strcasecmp(pstDest->sName, pstShip->stConfig.psIslandName) == 0);
-        } else {
+        } else {    //only direct routes allowed
             nReachable = isDirectRoute(pstShip, pstShip->psLocation, pstDest->sName);
         }
     }
+
     if (!nReachable) {
         if (asprintf(&psMsg, "We can't sail to %s from here...\n", ppsArgv[0]) < 0) {
             psMsg = NULL;
@@ -702,6 +726,7 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     printAndFree(psMsg);
     leaveCurrentPort(pstShip);
 
+    //connect to new island
     nFd = connectToServer(pstDest->sIp, pstDest->nPort);
     if (nFd < 0) {
         psMsg = NULL;
@@ -709,10 +734,11 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             psMsg = NULL;
         }
         printAndFree(psMsg);
-        // at sea, psLocation still holds the last port
+        //at sea, psLocation still holds the last port
         return -1;
     }
 
+    //arrive at insland
     if (sendTextFrame(nFd, TYPE_ISLAND_ARRIVE, FLAG_REQUEST, pstShip->stConfig.psName) != 0
         || recvFrame(nFd, &stReply) != 1) {
         printF("Error: the island did not answer.\n");
@@ -734,7 +760,7 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    if (strcmp(sData, "WAIT") == 0) {
+    if (strcmp(sData, "WAIT") == 0) {   //port is full
         psMsg = NULL;
         if (asprintf(&psMsg, "Waiting off the coast of %s...\n", pstDest->sName) < 0) {
             psMsg = NULL;
@@ -758,12 +784,10 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     saveState(pstShip);
 
-    // Arrived where the object has to be delivered
-    if (pstShip->nHasVoyage && !pstShip->stVoyage.nDelivered &&
-        strcasecmp(pstDest->sName, pstShip->stVoyage.psDestination) == 0) {
+    //arrived where the object has to be delivered
+    if (pstShip->nHasVoyage && !pstShip->stVoyage.nDelivered && strcasecmp(pstDest->sName, pstShip->stVoyage.psDestination) == 0) {
         psMsg = NULL;
-        if (asprintf(&psMsg, "\n>>> We have reached %s, the destination of our voyage.\n"
-                             "Use DELIVER to hand over the %s.\n",
+        if (asprintf(&psMsg, "\n>>> We have reached %s, the destination of our voyage.\nUse DELIVER to hand over the %s.\n",
                      pstDest->sName, pstShip->stVoyage.psObject) < 0) {
             psMsg = NULL;
         }
@@ -772,7 +796,7 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     return 0;
 }
 
-//##### SHOP ACTIONS
+//SHOP ACTIONS
 
 /***********************************************
  * @Name: cmdListMarket
@@ -793,6 +817,8 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("Error: you are not docked at any island.\n");
         return -1;
     }
+
+    //request market from insland
     if (sendFrame(pstShip->nIslandFd, TYPE_LIST_MARKET, FLAG_REQUEST, NULL, 0) != 0) {
         printF("Error: connection to the island lost.\n");
         closeSocket(&pstShip->nIslandFd);
@@ -814,6 +840,7 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return -1;
         }
 
+        //split index&total&name&amount&price
         char *psIndex = strtok(sData, "&");
         char *psTotal = strtok(NULL, "&");
         char *psName = strtok(NULL, "&");
@@ -824,6 +851,7 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return -1;
         }
 
+        //update loop counters
         nIndex = atoi(psIndex);
         nTotal = atoi(psTotal);
         if (nIndex <= 0 || nTotal <= 0) {
@@ -833,6 +861,7 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
         char *psLine = NULL;
 
+        //print header on first interation
         if (nIndex == 1) {
             char *psUpper = dupString(pstShip->psLocation);
             if (psUpper != NULL) {
@@ -863,7 +892,7 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     return 0;
 }
 
-/* ---------- trading helpers ---------- */
+//TRADING HELPERS
 
 /***********************************************
  * @Name: isDocked
@@ -872,8 +901,7 @@ int cmdListMarket(tShip *pstShip, int nArgc, char *ppsArgv[]) {
  * @Ret: 1 if docked at an island, 0 otherwise.
  ***********************************************/
 int isDocked(const tShip *pstShip) {
-    return pstShip->nIslandFd >= 0 && pstShip->psLocation != NULL
-           && strcasecmp(pstShip->psLocation, "Ithaca") != 0;
+    return pstShip->nIslandFd >= 0 && pstShip->psLocation != NULL && strcasecmp(pstShip->psLocation, "Ithaca") != 0;
 }
 
 /***********************************************
@@ -918,7 +946,7 @@ int addCargo(tShip *pstShip, const char *psName, int nKg) {
     tFood *pstNew;
     char *psCopy;
 
-    if (nIdx >= 0) {
+    if (nIdx >= 0) {    //cargo already exists
         pstShip->stConfig.pstFoodSupplies[nIdx].nQuantity += nKg;
         return 0;
     }
@@ -926,8 +954,9 @@ int addCargo(tShip *pstShip, const char *psName, int nKg) {
     if (psCopy == NULL) {
         return -1;
     }
-    pstNew = realloc(pstShip->stConfig.pstFoodSupplies,
-                     sizeof(tFood) * (pstShip->stConfig.nNumFoodItems + 1));
+
+    //allocing memory for new cargo
+    pstNew = realloc(pstShip->stConfig.pstFoodSupplies, sizeof(tFood) * (pstShip->stConfig.nNumFoodItems + 1));
     if (pstNew == NULL) {
         free(psCopy);
         return -1;
@@ -960,15 +989,18 @@ int queryPrice(tShip *pstShip, const char *psProduct, int *pnPrice) {
     if (sendFrame(pstShip->nIslandFd, TYPE_LIST_MARKET, FLAG_REQUEST, NULL, 0) != 0) {
         return islandLost(pstShip);
     }
+
     while (nIndex < nTotal) {                   // read every frame, even after the match
         if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
             return islandLost(pstShip);
         }
+
         frameDataToString(&stFrame, sData, sizeof(sData));
         if (stFrame.ucFlags != FLAGS_OK) {
             sayError(sData);
             return -1;
         }
+
         char *psIndex = strtok(sData, "&");
         char *psTotal = strtok(NULL, "&");
         char *psName = strtok(NULL, "&");
@@ -978,12 +1010,14 @@ int queryPrice(tShip *pstShip, const char *psProduct, int *pnPrice) {
             printF("Error: malformed reply from the island.\n");
             return -1;
         }
+
         nIndex = atoi(psIndex);
         nTotal = atoi(psTotal);
         if (nIndex <= 0 || nTotal <= 0) {
             printF("Error: malformed reply from the island.\n");
             return -1;
         }
+
         if (strcmp(psName, "MAP") != 0 && strcasecmp(psName, psProduct) == 0) {
             *pnPrice = atoi(psPrice);
             nFound = 1;
@@ -1011,8 +1045,12 @@ int tradeRequest(tShip *pstShip, unsigned char ucType, const char *psProduct, in
         printE("Error: out of memory.\n");
         return -1;
     }
+
+    //send buy/sell request
     nRet = sendFrame(pstShip->nIslandFd, ucType, FLAG_REQUEST, psData, nLen);
     free(psData);
+
+    //get answer
     if (nRet != 0 || recvFrame(pstShip->nIslandFd, pstReply) != 1) {
         return islandLost(pstShip);
     }
@@ -1045,7 +1083,7 @@ int parseTradeReply(char *psData, char **ppsProduct, int *pnAmount, int *pnMoney
     return 0;
 }
 
-/* ---------- BUY / SELL ---------- */
+// BUY AND SELL
 
 /***********************************************
  * @Name: cmdBuy
@@ -1092,6 +1130,7 @@ int cmdBuy(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
+    //send and receive trade frame
     if (tradeRequest(pstShip, TYPE_BUY, ppsArgv[0], nAmount, &stReply) < 0) {
         return -1;
     }
@@ -1100,20 +1139,23 @@ int cmdBuy(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         sayError(sData);
         return -1;
     }
+
     if (parseTradeReply(sData, &psProduct, &nBoughtKg, &nCost) < 0) {
         printF("Error: malformed reply from the island.\n");
         return -1;
     }
 
     pstShip->nMoney -= nCost;
-    if (addCargo(pstShip, psProduct, nBoughtKg) < 0) {
+    if (addCargo(pstShip, psProduct, nBoughtKg) < 0) {  //add cargo to ship
         printE("Error: out of memory.\n");
         return -1;
     }
+
     saveState(pstShip);
     if (asprintf(&psMsg, "Bought %d kg of %s for %d gold.\n", nBoughtKg, psProduct, nCost) < 0) {
         psMsg = NULL;
     }
+
     printAndFree(psMsg);
     return 0;
 }
@@ -1147,6 +1189,7 @@ int cmdSell(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("Error: the amount must be positive.\n");
         return -1;
     }
+
     nIdx = findCargo(pstShip, ppsArgv[0]);
     if (nIdx < 0) {
         sayError("you do not carry that product");
@@ -1188,6 +1231,7 @@ int cmdSell(tShip *pstShip, int nArgc, char *ppsArgv[]) {
  * @Ret: 0 on success or if already known, -1 if memory could not be allocated.
  ***********************************************/
 int addKnownIsland(tShip *pstShip, const char *psName, const char *psIp, int nPort) {
+    //check if island already known
     if (findKnownIsland(pstShip, psName) != NULL) {
         return 0;
     }
@@ -1220,6 +1264,7 @@ int addKnownIsland(tShip *pstShip, const char *psName, const char *psIp, int nPo
  * @Ret: 1 if the route is new, 0 if already known, -1 on memory error.
  ***********************************************/
 int addKnownRoute(tShip *pstShip, const char *psA, const char *psB) {
+    //check if route is already known
     if (isDirectRoute(pstShip, psA, psB)) {
         return 0;
     }
@@ -1278,6 +1323,7 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
+    //receive one route per frame
     while (nIndex < nTotal) {
         if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
             printF("Error: connection to the island lost.\n");
@@ -1290,7 +1336,7 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return -1;
         }
 
-        // OK&50&Index&Total&Name&IP&Port   (or OK&50&0 when there are no routes)
+        //split OK&50&Index&Total&Name&IP&Port   (or OK&50&0 when there are no routes)
         char *psOk = strtok(sData, "&");
         char *psPrice = strtok(NULL, "&");
         char *psIndex = strtok(NULL, "&");
@@ -1300,11 +1346,14 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return -1;
         }
 
-        if (!nCharged) {                            // charge once, on the first OK frame
+        //charge ship (only once)
+        if (!nCharged) {
             pstShip->nMoney -= atoi(psPrice);
             nCharged = 1;
         }
-        if (psTotal == NULL) {                      // "OK&50&0": the map has no routes
+
+        //map has no routes
+        if (psTotal == NULL) {  
             break;
         }
 
@@ -1327,6 +1376,7 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             printE("Error: out of memory.\n");
             return -1;
         }
+
         int nAdded = addKnownRoute(pstShip, pstShip->psLocation, psName);
         if (nAdded < 0) {
             printE("Error: out of memory.\n");
@@ -1360,6 +1410,7 @@ int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     int nCount = pstShip->nNumIslands;
     int nOk = 1;
 
+    //one SPHRAGIS entry per known island
     SPHRAGIS_Island *pstMap = malloc(nCount * sizeof(SPHRAGIS_Island));
     if (pstMap == NULL) {
         printE("Error: out of memory.\n");
@@ -1367,13 +1418,12 @@ int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     memset(pstMap, 0, nCount * sizeof(SPHRAGIS_Island));
 
-    // Build one SPHRAGIS entry per island
+    //build one SPHRAGIS entry per island
     for (int i = 0; i < nCount && nOk; i++) {
         char *psName = pstShip->pstIslands[i].sName;
         int nNeighbours = 0;
 
-        //Count island's neighbours, to knowhow big the array of names must be. 
-        //A route touches this island if the island is the origin or destination.
+        //count island's neighbours, to knowhow big the array of names must be (can be origin or destination)
         for (int r = 0; r < pstShip->nNumRoutes; r++) {
             if (strcasecmp(pstShip->pstRoutes[r].sA, psName) == 0 || strcasecmp(pstShip->pstRoutes[r].sB, psName) == 0) {
                 nNeighbours++;
@@ -1395,10 +1445,10 @@ int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
         int k = 0;
         for (int r = 0; r < pstShip->nNumRoutes; r++) {
-            if (strcasecmp(pstShip->pstRoutes[r].sA, psName) == 0) {
-                pstMap[i].known_islands[k++] = pstShip->pstRoutes[r].sB;   // this island is A, so the neighbour is B
-            } else if (strcasecmp(pstShip->pstRoutes[r].sB, psName) == 0) {
-                pstMap[i].known_islands[k++] = pstShip->pstRoutes[r].sA;   // this island is B, so the neighbour is A
+            if (strcasecmp(pstShip->pstRoutes[r].sA, psName) == 0) {    //island is origin, add destination
+                pstMap[i].known_islands[k++] = pstShip->pstRoutes[r].sB;
+            } else if (strcasecmp(pstShip->pstRoutes[r].sB, psName) == 0) {     //island is destination, add origin
+                pstMap[i].known_islands[k++] = pstShip->pstRoutes[r].sA;
             }
         }
     }
@@ -1406,7 +1456,7 @@ int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     if (!nOk) {
         printE("Error: out of memory.\n");
     } else {
-        // Let SPHRAGIS draw the map, and turn its error codes into messages
+        //SPHRAGIS draws map
         int nRet = SPHRAGIS_display_map(pstMap, nCount);
         if (nRet == SPHRAGIS_ERROR) {
             printF("Error: the terminal needs at least 80 columns to draw the map.\n");
@@ -1418,8 +1468,8 @@ int cmdMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         nOk = (nRet == SPHRAGIS_OK);
     }
 
-    //Free what was allocated: arrays of pointers and top-level array. 
-    //Name strings belong to the ship so no free here.
+    //free what was allocated: arrays of pointers and top-level array. 
+    //name strings belong to the ship so no free here.
     for (int i = 0; i < nCount; i++) {
         free(pstMap[i].known_islands);
     }
@@ -1443,7 +1493,7 @@ int cmdStatus(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
     tOdysseus tOdysseus = pstShip->stConfig;
 
-    // ship name in uppercase
+    //ship name in uppercase
     char *psUpper = dupString(tOdysseus.psName);
     if (psUpper != NULL) {
         for (int i = 0; psUpper[i] != '\0'; i++) {
@@ -1479,11 +1529,11 @@ int cmdStatus(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
     psMsg = NULL;
     if (pstShip->nHasVoyage) {
-        // After the delivery the object carried is the stamped one
+        //check if voyage item delivered or not
         const char *psFile = tVoyage.nDelivered ? tVoyage.psSignedPath : tVoyage.psObjectPath;
+
         if (asprintf(&psMsg, "Current voyage: %s -> %s\nReward: %d\nObject: %s\n",
-                     tVoyage.psObject, tVoyage.psDestination, tVoyage.nReward,
-                     psFile ? baseName(psFile) : "None") < 0) {
+                     tVoyage.psObject, tVoyage.psDestination, tVoyage.nReward, psFile ? baseName(psFile) : "None") < 0) {
             psMsg = NULL;
         }
         printAndFree(psMsg);
@@ -1492,13 +1542,13 @@ int cmdStatus(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
 
     psMsg = NULL;
-    if (asprintf(&psMsg, "\nCurrent location: %s\n",
-                 pstShip->psLocation ? pstShip->psLocation : "None") < 0) {
+    if (asprintf(&psMsg, "\nCurrent location: %s\n", pstShip->psLocation ? pstShip->psLocation : "None") < 0) {
         psMsg = NULL;
     }
     printAndFree(psMsg);
     return 0;
 }
+
 /***********************************************
  * @Name: cmdDeliver
  * @Def: DELIVER. Only when docked at the destination of the active voyage.
@@ -1536,6 +1586,7 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("Error: you are not docked at any island.\n");
         return -1;
     }
+
     if (strcasecmp(pstShip->psLocation, pstShip->stVoyage.psDestination) != 0) {
         if (asprintf(&psMsg, "Error: %s is not the destination of the voyage (%s).\n",
                      pstShip->psLocation, pstShip->stVoyage.psDestination) < 0) {
@@ -1544,9 +1595,9 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printAndFree(psMsg);
         return -1;
     }
-    // Checked before sending anything, so a missing file is just an error message
-    if (pstShip->stVoyage.psObjectPath == NULL ||
-        prepareFile(pstShip->stVoyage.psObjectPath, &nSize, sMd5) != 0) {
+
+    //check if object missing (error prevention)
+    if (pstShip->stVoyage.psObjectPath == NULL || prepareFile(pstShip->stVoyage.psObjectPath, &nSize, sMd5) != 0) {
         printF("Error: the object is missing from the cargo.\n");
         return -1;
     }
@@ -1556,7 +1607,7 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    // DELIVER request: "<VoyageID>&<Object>"
+    //send <VoyageID>&<Object> request
     nLen = asprintf(&psRequest, "%d&%s", pstShip->stVoyage.nId, pstShip->stVoyage.psObject);
     if (nLen < 0) {
         printE("Error: out of memory.\n");
@@ -1568,11 +1619,12 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return islandLost(pstShip);
     }
 
-    // DELIVERY transfer: Odysseus sends as a client
+    //send file (as client)
     nRes = sendFile(pstShip->nIslandFd, "DELIVERY", pstShip->stVoyage.psObjectPath, nSize, sMd5, 0, pstShip->pnStop);
     if (nRes == TRANSFER_LOST) {
         return islandLost(pstShip);
     }
+
     if (nRes == TRANSFER_OK) {
         psMsg = NULL;
         if (asprintf(&psMsg, "Object transferred correctly.\n\n%s is stamping the object...\n", pstShip->psLocation) < 0) {
@@ -1581,10 +1633,11 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printAndFree(psMsg);
     }
 
-    // Next comes the stamped image, or the final answer if something failed
+    //receive stamped image
     if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
         return islandLost(pstShip);
     }
+
     if (nRes == TRANSFER_OK && stFrame.ucType == TYPE_FILE_HEADER) {
         nRes = receiveFileFrom(pstShip->nIslandFd, &stFrame, "SIGNED", pstShip->stConfig.psFilePath, &psSigned, pstShip->pnStop);
         if (nRes == TRANSFER_LOST || recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
@@ -1592,6 +1645,7 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
             return islandLost(pstShip);
         }
     }
+
     if (stFrame.ucType != TYPE_DELIVER) {
         free(psSigned);
         return islandLost(pstShip);
@@ -1599,11 +1653,11 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
     frameDataToString(&stFrame, sData, sizeof(sData));
     if (stFrame.ucFlags != FLAGS_OK) {
-        // The reason sent by the island
         sayError(sData);
         free(psSigned);
         return -1;
     }
+
     if (psSigned == NULL) {
         sayError("the stamped object was not received");
         return -1;
@@ -1612,7 +1666,8 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     free(pstShip->stVoyage.psSignedPath);
     pstShip->stVoyage.psSignedPath = psSigned;
     pstShip->stVoyage.nDelivered = 1;
-    // Saved only now: the delivery counts once the stamped image is on board
+    
+    //save state once image received
     saveState(pstShip);
 
     psMsg = NULL;
@@ -1674,9 +1729,8 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("Error: the object has not been delivered yet.\n");
         return -1;
     }
-    // Checked before sending anything, so a missing file is just an error message
-    if (pstShip->stVoyage.psSignedPath == NULL ||
-        prepareFile(pstShip->stVoyage.psSignedPath, &nSize, sMd5) != 0) {
+    //check if object missing
+    if (pstShip->stVoyage.psSignedPath == NULL || prepareFile(pstShip->stVoyage.psSignedPath, &nSize, sMd5) != 0) {
         printF("Error: the stamped object is missing from the cargo.\n");
         return -1;
     }
@@ -1686,13 +1740,13 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    // CLAIM request: "<VoyageID>"
+    //send <VoyageID> frame
     nLen = snprintf(sId, sizeof(sId), "%d", pstShip->stVoyage.nId);
     if (sendFrame(pstShip->nIthacaFd, TYPE_CLAIM, FLAG_REQUEST, sId, nLen) != 0) {
         return ithacaLost(pstShip);
     }
 
-    // CLAIM transfer: Odysseus sends as a client
+    //send file (as client)
     nRes = sendFile(pstShip->nIthacaFd, "CLAIM", pstShip->stVoyage.psSignedPath, nSize, sMd5, 0, pstShip->pnStop);
     if (nRes == TRANSFER_LOST) {
         return ithacaLost(pstShip);
@@ -1701,7 +1755,7 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         printF("\nObject transferred correctly.\n");
     }
 
-    // Ithaca's verdict: OK&<Reward>, or the reason of the rejection
+    //get response from ithaca
     if (recvFrame(pstShip->nIthacaFd, &stFrame) != 1 || stFrame.ucType != TYPE_CLAIM) {
         return ithacaLost(pstShip);
     }
@@ -1710,6 +1764,8 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         sayError(sData);
         return -1;
     }
+
+    //split OK&<Reward>
     psOk = strtok(sData, "&");
     psReward = strtok(NULL, "&");
     if (psOk == NULL || psReward == NULL) {
@@ -1726,7 +1782,7 @@ int cmdClaim(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    // The mission is over: the ship can accept a new voyage
+    //ship completed voyage, can now accept new one
     clearVoyage(pstShip);
     saveState(pstShip);
     return 0;

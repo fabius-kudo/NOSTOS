@@ -65,12 +65,23 @@ tOdysseus parseOdysseus(char * psConfigPath) {
 
 }
 
-// Builds the runtime ship state from the parsed config. Returns 0 on success, -1 on failure.
+/***********************************************
+ *
+ * @Name: initShip
+ * @Def: Builds the runtime ship state from the parsed config: no connections,
+ *       the initial gold, and the starting island as the only known island.
+ *       The ship takes ownership of the config's strings.
+ * @Arg: Out: pstShip ship to initialise
+ *       In: stConfig parsed configuration (its memory now belongs to the ship)
+ * @Ret: Returns 0 on success, or -1 if memory allocation fails (the caller
+ *       must then call releaseShip).
+ *
+ ***********************************************/
 int initShip(tShip *pstShip, tOdysseus stConfig) {
     memset(pstShip, 0, sizeof(*pstShip));
     pstShip->nIthacaFd = -1;
     pstShip->nIslandFd = -1;
-    pstShip->stConfig = stConfig;              // the ship now owns the config's strings
+    pstShip->stConfig = stConfig;   //give ship config
     pstShip->nMoney = stConfig.nInitialMoney;
 
     pstShip->pstIslands = malloc(sizeof(tKnownIsland));
@@ -80,10 +91,10 @@ int initShip(tShip *pstShip, tOdysseus stConfig) {
     memset(pstShip->pstIslands, 0, sizeof(tKnownIsland));
     
     pstShip->pstIslands[0].sName = dupString(stConfig.psIslandName);
-    pstShip->pstIslands[0].sIp   = dupString(stConfig.psIslandIp);
+    pstShip->pstIslands[0].sIp = dupString(stConfig.psIslandIp);
     pstShip->pstIslands[0].nPort = stConfig.nIslandPort;
     if (pstShip->pstIslands[0].sName == NULL || pstShip->pstIslands[0].sIp == NULL) {
-        return -1;                             // caller runs releaseShip
+        return -1;      //caller runs releaseShip
     }
     pstShip->nNumIslands = 1;
     return 0;

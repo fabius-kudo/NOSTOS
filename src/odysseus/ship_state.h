@@ -20,10 +20,10 @@
 #include "ship_config.h"
 
 // Results of loadShipState
-#define STATE_NONE 0            // no saved state: the ship starts from its config
-#define STATE_RESTORED 1        // the saved state was restored
-#define STATE_VOYAGE_LOST 2     // restored, but the files of the voyage were missing: voyage dropped
-#define STATE_DAMAGED -1        // the file could not be read: the ship starts from its config
+#define STATE_NONE 0            //no saved state, the ship starts from its config
+#define STATE_RESTORED 1        //the saved state was restored
+#define STATE_VOYAGE_LOST 2     //restored, but the files of the voyage were missing: voyage dropped
+#define STATE_DAMAGED -1        //the file could not be read: the ship starts from its config
 
 //Prototypes
 int saveShipState(const tShip *pstShip);

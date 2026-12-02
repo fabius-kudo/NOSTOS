@@ -22,9 +22,10 @@
 #include "ship_config.h"
 #include "custom_io.h"
 
-// Constant Declarations
+//Constant Declarations
 #define MAX_ARGS 4
 
+//enumerations
 typedef enum {
     ARG_NONE,
     ARG_NUMERIC,

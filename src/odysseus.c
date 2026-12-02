@@ -67,7 +67,8 @@ void reportRestore(const tShip *pstShip, int nRes) {
     if (pstShip->psLocation == NULL) {
         return;
     }
-    // The ship is not connected anywhere until it reconnects
+
+    //ship is not connected anywhere until it reconnects
     if (strcasecmp(pstShip->psLocation, "Ithaca") == 0) {
         if (asprintf(&psMsg, "Current location: Ithaca (not connected). Use CONNECT ITHACA to reconnect.\n") < 0) {
             psMsg = NULL;
@@ -102,19 +103,19 @@ int main(int argc, char *argv[]) {
 
     signal(SIGINT, handleExit);
 
-    //init ship
-
+    //get odysseus info from file
     stShip.stConfig = parseOdysseus(argv[1]);
 
+    //initialize ship with data from config file
     if (initShip(&stShip, stShip.stConfig) < 0) {
         releaseShip(&stShip);
         write(STDERR_FILENO, "Error: out of memory\n", strlen("Error: out of memory\n"));
         return EXIT_FAILURE;
     }
-    // Set after initShip, which clears the whole ship
+    //set exit variable
     stShip.pnStop = &gnStop;
 
-    // Continue from a previous execution, if its progress was saved
+    //restore progress from previous execution
     nRestore = loadShipState(&stShip);
 
     char *psMsg = NULL;
@@ -124,6 +125,7 @@ int main(int argc, char *argv[]) {
     }
     reportRestore(&stShip, nRestore);
 
+    //main loop
     while (!gnStop && !stShip.nShouldExit) {
         write(STDOUT_FILENO, "\n$ ", strlen("\n$ "));
         psLine = readDynamic(STDIN_FILENO, 1);
@@ -133,7 +135,7 @@ int main(int argc, char *argv[]) {
         free(psLine);
     }
 
-    // A ship with nothing left cannot continue: the next execution starts fresh
+    //ship with nothing left cannot continue: the next execution starts fresh
     if (isStranded(&stShip)) {
         deleteShipState(&stShip);
         write(STDOUT_FILENO, "\nWith no gold and no provisions, the journey is over.\n",
