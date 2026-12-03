@@ -92,11 +92,9 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // portArrive takes a free dock or adds the ship to the waiting list, and
-    // sends the answer (DOCKED or WAIT) itself
+    //takes a free dock or adds the ship to the waiting list, sends the answer (DOCKED or WAIT)
     nRes = portArrive(pstSession->pstPort, &pstSession->stShip, pstSession->psShipName);
     if (nRes < 0) {
-        // The ship is gone: serveShip takes it out of the port
         return -1;
     }
     if (nRes == 1) {
@@ -107,8 +105,6 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
-    // Port full. The thread does not sleep: it goes back to reading the
-    // socket, and the ship that frees a dock will send the DOCKED
     if (asprintf(&psMsg, ">>> Port full. %s waiting offshore in the FIFO queue.\n", pstSession->psShipName) < 0) {
         psMsg = NULL;
     }
@@ -206,7 +202,7 @@ void handleListMarket(tIslandSession *pstSession) {
         return;
     }
 
-    // The copy is made under the stock lock; the frames are sent after it is released
+    // The copy is made under the stock lock, the frames are sent after it is released
     pstList = stockSnapshot(pstSession->pstStock, &nNum);
     if (pstList == NULL) {
         sendTextFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_ERR, "INTERNAL_ERROR");
@@ -220,7 +216,6 @@ void handleListMarket(tIslandSession *pstSession) {
                         i + 1, nTotal, pstList[i].sName, pstList[i].nQuantity, pstList[i].nPrice);
         if (nLen < 0 || nLen > FRAME_DATA_SIZE ||
             sendFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_OK, sData, nLen) != 0) {
-            // The ship is gone: serveShip notices it on the next read
             free(pstList);
             return;
         }
@@ -475,8 +470,6 @@ void serveShip(tIslandSession *pstSession) {
     int nEnd = 0;
 
     while (!nEnd) {
-        // Docked and waiting ships are both read here, so a ship that
-        // disconnects is noticed at once, also while it waits for a dock.
         // 0 = the ship closed the connection or crashed, -1 = error
         if (recvFrame(pstSession->nFd, &stFrame) <= 0) {
             break;
@@ -513,9 +506,6 @@ void serveShip(tIslandSession *pstSession) {
         }
     }
 
-    // A ship that vanishes while docked must free its dock, and one that
-    // vanishes while waiting must leave the list. Nothing happens here if it
-    // already left with handleLeave or never arrived
     leavePort(pstSession);
     free(pstSession->psShipName);
     pstSession->psShipName = NULL;
