@@ -585,7 +585,7 @@ void serveClient(tClientSession *pstSession) {
         }
     }
 
-    //Free crashed client
+    //got here because the ship disconnected or crashed
     free(pstSession->psName);
     pstSession->psName = NULL;
     pstSession->nIdentified = 0;

@@ -37,7 +37,7 @@ pthread_t gtMainThread;
 void handleExit(int nSig) {
     (void)nSig;
 
-    // The signal can land in any thread: it is always passed on to main
+    //signal can go to any thread, send it to main
     if (!pthread_equal(pthread_self(), gtMainThread)) {
         pthread_kill(gtMainThread, SIGINT);
         return;
@@ -140,7 +140,7 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        // Join the ships that already finished, so the list does not keep growing
+        //join finished ships so list doesnt grow        
         clientListReap(&stClients, 0);
 
         pstSession = malloc(sizeof(tIslandSession));
@@ -156,7 +156,7 @@ int main(int argc, char *argv[]) {
         pstSession->pstStock = &stStock;
         pstSession->pstIsland = &stIsland;
 
-        // From here the list owns the session: it is freed with the node
+        //list frees the session now
         pstNode = clientListAdd(&stClients, nClientFd, pstSession);
         if (pstNode == NULL) {
             free(pstSession);

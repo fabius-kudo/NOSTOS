@@ -164,12 +164,13 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
 
     if (nTotal == 0) {
         sendTextFrame(pstSession->nFd, TYPE_BUY_MAP, FLAGS_OK, "OK&50&0");
-        if (asprintf(&psMsg, ">>> %s bought the local map.\n", pstSession->psShipName) < 0) {
+        return;
+    }
+
+    if (asprintf(&psMsg, ">>> %s bought the local map.\n", pstSession->psShipName) < 0) {
             psMsg = NULL;
         }
         printAndFree(psMsg);
-        return;
-    }
 
     // One frame for each route
     for (int i = 0; i < nTotal; i++) {
@@ -210,6 +211,7 @@ void handleListMarket(tIslandSession *pstSession) {
     }
 
     // Every product plus the map entry
+    //<index>&<total>&<Name>&<Kg>&<Price>
     nTotal = nNum + 1;
     for (int i = 0; i < nNum; i++) {
         nLen = snprintf(sData, sizeof(sData), "%d&%d&%s&%d&%d",
@@ -399,7 +401,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // DELIVERY transfer: the object is stored in the folder of the island
+    //1 DELIVERY transfer: the object is stored in the folder of the island
     nRes = receiveFile(pstSession->nFd, "DELIVERY", pstIsland->psPath, &psReceived, NULL);
     if (nRes == TRANSFER_LOST) {
         printF(">>> The transfer was interrupted. Nothing has been accepted.\n");
@@ -417,7 +419,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // The stamped copy gets its own name, so the received image is kept as it arrived
+    //2 The stamped copy gets its own name, so the received image is kept as it arrived
     if (asprintf(&psSigned, "%s/signed_%s", pstIsland->psPath, baseName(psReceived)) < 0) {
         psSigned = NULL;
     }
@@ -438,7 +440,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // SIGNED transfer: the island sends as a server
+    //3 SIGNED transfer: the island sends as a server
     nRes = sendFile(pstSession->nFd, "SIGNED", psSigned, nSize, sMd5, 1, NULL);
     free(psSigned);
     if (nRes == TRANSFER_LOST) {
@@ -451,6 +453,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
+    //4 confirmed
     sendTextFrame(pstSession->nFd, TYPE_DELIVER, FLAGS_OK, "OK");
     printF(">>> Transfer completed.\n");
     return 0;

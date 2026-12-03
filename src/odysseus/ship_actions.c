@@ -187,7 +187,7 @@ void releaseShip(tShip *pstShip) {
 /***********************************************
  * @Name: leaveCurrentPort
  * @Def: Leaves wherever the ship is connected: sends DISCONNECT (0x05) to
- *       Ithaca or DEPARTURE (0x16) to the island, waits for the
+ *       Ithaca or LEAVE (0x16) to the island, waits for the
  *       confirmation and closes the socket. The ship leaves even if the
  *       confirmation never arrives.
  * @Arg: In/Out: pstShip ship that leaves
@@ -664,7 +664,7 @@ int sailToIthaca(tShip *pstShip) {
 
 /***********************************************
  * @Name: cmdSail
- * @Def: SAIL <island>. From Ithaca only the starting island (Aeaea) is
+ * @Def: SAIL <island>. From Ithaca only the starting island from the config is
  *       valid; from an island, only a known direct route. Leaves the current
  *       port, connects to the destination and announces the arrival. If the
  *       port is full, waits offshore (see waitForDocking).
