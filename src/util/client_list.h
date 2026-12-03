@@ -13,17 +13,18 @@
 
 #include <pthread.h>
 
+//one node per client thread, linked list
 typedef struct tClientNode {
     pthread_t tThreadId;
-    int nFd;                        // closed by clientListReap, after the join
-    int nDone;                      // set by the thread when it ends
-    void *pvData;                   // data of the thread (its session), freed with the node
-    struct tClientList *pstList;    // so the thread can mark itself done
+    int nFd; //closed by clientListReap, after the join
+    int nDone; //set by the thread when it ends
+    void *pvData; //data of the thread (its session), freed with the node
+    struct tClientList *pstList; //so the thread can mark itself done
     struct tClientNode *pstNext;
 } tClientNode;
 
 typedef struct tClientList {
-    pthread_mutex_t stMutex;        // protects the list and every nDone flag
+    pthread_mutex_t stMutex; //protects the list and every nDone flag
     tClientNode *pstHead;
 } tClientList;
 

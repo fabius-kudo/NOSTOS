@@ -21,6 +21,7 @@
 #include "custom_io.h"
 #include "client_list.h"
 
+//global for handler (needs listening socket and main thread id)
 int gnServerFd = -1;
 pthread_t gtMainThread;
 
@@ -41,6 +42,7 @@ void handleExit(int nSig) {
         pthread_kill(gtMainThread, SIGINT);
         return;
     }
+    //accept() fails in main so loop will end
     closeSocket(&gnServerFd);
 }
 
@@ -94,7 +96,7 @@ int main(int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    //### stock setup
+    //1 stock setup
     if (stockInit(&stStock, pstStock, nNumProducts, argv[2]) < 0) {
         portDestroy(&stPort);
         freeIsland(stIsland);
@@ -103,7 +105,7 @@ int main(int argc, char *argv[]) {
     }
     pstStock = NULL;
 
-    //####### 'server' setup
+    //2 'server' setup
     gnServerFd = createServerSocket(stIsland.psIpAddress, stIsland.nPort);
     if (gnServerFd < 0) {
         nLen = asprintf(&psBuf, "Error: Failed to create server socket on %s:%d\n",
@@ -130,7 +132,8 @@ int main(int argc, char *argv[]) {
 
     clientListInit(&stClients);
 
-    //########## main client loop: ends when CTRL+C closes the listening socket
+    //3 main client loop: ends when CTRL+C closes the listening socket
+    //one thread per ship
     while (gnServerFd >= 0) {
         nClientFd = acceptClient(gnServerFd);
         if (nClientFd < 0) {
@@ -166,7 +169,8 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // 1. no new ships (does nothing if the handler already closed it)
+    //SHUTDOWN
+    //1 no new ships (does nothing if the handler already closed it)
     closeSocket(&gnServerFd);
 
     nLen = asprintf(&psBuf, "\n%s closes its port.\n", stIsland.psName);
@@ -175,15 +179,14 @@ int main(int argc, char *argv[]) {
         free(psBuf);
     }
 
-    // 2. every ship thread, docked or waiting, is blocked reading its socket:
-    //    shutting it down makes that read end, so each thread leaves the
-    //    port through its normal exit
+    //2 every ship thread blocked reading socket:
+    //ends read so each has normal shutdown
     clientListWake(&stClients);
 
-    // 3. wait for every ship thread; their sockets and sessions are freed here
+    //3 wait for every ship thread
     clientListReap(&stClients, 1);
 
-    // 4. no thread is left: the shared data can be destroyed safely
+    //4 no thread is left: the shared data can be destroyed safely
     clientListDestroy(&stClients);
     portDestroy(&stPort);
     stockDestroy(&stStock);

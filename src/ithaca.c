@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
     tClientNode *pstNode = NULL;
     tClientList stClients;
 
-    // ########## INIT FROM FILE ###########
+    // INIT FROM FILE
     if (argc != 3) {
         write(STDERR_FILENO, "Usage: ./ithaca <config.dat> <voyages.dat>\n", strlen("Usage: ./ithaca <config.dat> <voyages.dat>\n"));
         exit(EXIT_FAILURE);
@@ -100,7 +100,7 @@ int main(int argc, char *argv[]) {
     stStore.psObjectsDir = stIthaca.psPath;
     pthread_mutex_init(&stStore.stMutex, NULL);
 
-    // ############# SERVER INIT #########
+    //  SERVER INIT 
 
     gnServerFd = createServerSocket(stIthaca.psIpAddress, stIthaca.nPort);
     if (gnServerFd < 0) {
@@ -130,14 +130,14 @@ int main(int argc, char *argv[]) {
 
     clientListInit(&stClients);
 
-    //  ######### SERVER LOOP 
+    //  SERVER LOOP 
     while (gnServerFd >= 0) {
         nClientFd = acceptClient(gnServerFd);
         if (nClientFd < 0) {
             break;
         }
 
-        // Join the clients that already finished, so the list does not keep growing
+        //join the clients that already finished, so the list does not keep growing
         clientListReap(&stClients, 0);
 
         pstSession = malloc(sizeof(tClientSession));
@@ -149,7 +149,6 @@ int main(int argc, char *argv[]) {
         pstSession->nFd = nClientFd;
         pstSession->pstStore = &stStore;
 
-        // From here the list owns the session: it is freed with the node
         pstNode = clientListAdd(&stClients, nClientFd, pstSession);
         if (pstNode == NULL) {
             free(pstSession);
@@ -164,16 +163,18 @@ int main(int argc, char *argv[]) {
 
     write(STDOUT_FILENO, "\nIthaca closes the harbor.\n", strlen("\nIthaca closes the harbor.\n"));
 
-    // 1. no new clients (does nothing if the handler already closed it)
+    //SHUTDOWN
+    //1 no new ships (does nothing if the handler already closed it)
     closeSocket(&gnServerFd);
 
-    // 2. every client thread is blocked reading its socket: shutting it down makes that read end, so each thread leaves through its normal exit
+    //2 every ship thread blocked reading socket:
+    //ends read so each has normal shutdown
     clientListWake(&stClients);
 
-    // 3. wait for every client thread; their sockets and sessions are freed here
+    //3 wait for every ship thread
     clientListReap(&stClients, 1);
 
-    // 4. no thread is left: the shared data can be destroyed safely
+    //4 no thread is left: the shared data can be destroyed safely
     clientListDestroy(&stClients);
     pthread_mutex_destroy(&stStore.stMutex);
     freeIthaca(&stIthaca);
