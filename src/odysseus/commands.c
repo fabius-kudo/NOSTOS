@@ -283,7 +283,7 @@ void executeCommand(tShip *pstShip, tCmdId eId, int nArgc, char *ppsArgs[]) {
         case CMD_DELIVER: cmdDeliver(pstShip, nArgc, ppsArgs); break;
         case CMD_CLAIM: cmdClaim(pstShip, nArgc, ppsArgs); break;
         case CMD_UNKNOWN:
-            break;                 // not implemented yet
+            break;
     }
 }
 

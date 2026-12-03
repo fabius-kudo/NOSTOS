@@ -26,9 +26,9 @@
 #define MD5_LENGTH 32
 
 // Results of a transfer
-#define TRANSFER_OK 0               // file sent/received and verified
-#define TRANSFER_REJECTED 1         // the other side refused it or the check failed. connection is still usable
-#define TRANSFER_LOST -1            // the connection failed/stopped, must be closed
+#define TRANSFER_OK 0 //sent and checked
+#define TRANSFER_REJECTED 1 //other side refused, connection ok
+#define TRANSFER_LOST -1 //connection broken
 
 //Prototypes
 int computeMd5(const char *psPath, char *psMd5);

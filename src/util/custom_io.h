@@ -1,14 +1,14 @@
 /***********************************************
  *
- * @File : custom_dynamic.h
+ * @File : custom_io.h
  * @Purpose : Header file for th e dynamic memory management functions
  * @Author : Elvar Nói Leistner, Daiki Fabius Kudo
  * @Date : 3/10/26
  *
  ***********************************************/
 
-#ifndef CUSTOM_DYNAMIC_H
-#define CUSTOM_DYNAMIC_H
+#ifndef CUSTOM_IO_H
+#define CUSTOM_IO_H
 
 // System Includes
 #include <unistd.h>
@@ -22,4 +22,4 @@ char *readDynamic(int nFd, int nUntilNewline);
 char *dupString(const char *psSource);
 void printAndFree(char *psMsg);
 
-#endif  //CUSTOM_DYNAMIC_H
+#endif  //CUSTOM_IO_H

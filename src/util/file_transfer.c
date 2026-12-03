@@ -354,7 +354,6 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
     psMd5 = strtok(NULL, "&");
     if (psFileKind == NULL || psName == NULL || psSize == NULL || psMd5 == NULL ||
         strcmp(psFileKind, psKind) != 0 || !isMd5Text(psMd5) || atoi(psSize) <= 0) {
-        // Nothing has been sent yet
         sendTextFrame(nFd, TYPE_FILE_READY, FLAGS_ERR, "INVALID_HEADER");
         return TRANSFER_REJECTED;
     }
@@ -381,10 +380,10 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
     }
 
     //3 
-    //N = FileSize / 253 
+    //N = size/253 rounded up
     nFrames = (nSize + FRAME_DATA_SIZE - 1) / FRAME_DATA_SIZE;
     for (int i = 0; i < nFrames; i++) {
-        // Stopped or broken halfway
+        //ctrl+c or connection lost
         if (isStopped(pnStop) || recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_DATA) {
             close(nFileFd);
             unlink(psPath);
@@ -392,7 +391,7 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
             return TRANSFER_LOST;
         }
         if (write(nFileFd, stFrame.aucData, stFrame.ucDataLength) != stFrame.ucDataLength) {
-            // Keep reading the frames so the connection stays in step
+            //keep reading rest of frames
             nWriteOk = 0;
         }
         nTotal += stFrame.ucDataLength;

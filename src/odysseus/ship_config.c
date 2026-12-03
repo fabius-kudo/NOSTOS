@@ -123,7 +123,7 @@ void freeOdysseus(tOdysseus *pstOd) {
             free(pstOd->pstFoodSupplies);
         }
 
-        // Reset memory to prevent dangling pointers
+        //clear struct
         memset(pstOd, 0, sizeof(*pstOd));
     }
 }

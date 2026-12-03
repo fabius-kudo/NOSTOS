@@ -37,7 +37,7 @@ pthread_t gtMainThread;
 void handleExit(int nSig) {
     (void)nSig;
 
-    // The signal can land in any thread: it is always passed on to main
+    //signal can go to any thread, send it to main
     if (!pthread_equal(pthread_self(), gtMainThread)) {
         pthread_kill(gtMainThread, SIGINT);
         return;
@@ -59,7 +59,7 @@ void *clientThread(void *pArg) {
 
     serveClient(pstSession);
 
-    // A client that vanished without disconnecting still has its name
+    //free name if it didnt disconnect properly
     free(pstSession->psName);
     pstSession->psName = NULL;
 
@@ -137,7 +137,7 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        //join the clients that already finished, so the list does not keep growing
+        //join finished ships so list doesnt grow
         clientListReap(&stClients, 0);
 
         pstSession = malloc(sizeof(tClientSession));
