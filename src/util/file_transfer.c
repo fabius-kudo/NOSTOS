@@ -13,7 +13,6 @@
 
 #include "file_transfer.h"
 
-
 /***********************************************
  *
  * @Name: isStopped
@@ -56,7 +55,6 @@ int computeMd5(const char *psPath, char *psMd5) {
     }
 
     if (nPid == 0) {
-        //Child: standard output becomes write of the pipe
         close(anPipe[0]);
         dup2(anPipe[1], STDOUT_FILENO);
         close(anPipe[1]);
@@ -64,7 +62,6 @@ int computeMd5(const char *psPath, char *psMd5) {
         exit(EXIT_FAILURE);
     }
 
-    //Parent: reads the hash and waits for the child
     close(anPipe[1]);
     nBytes = read(anPipe[0], psMd5 + nRead, MD5_LENGTH - nRead);
     while (nBytes > 0 && nRead + nBytes < MD5_LENGTH) {
@@ -185,7 +182,6 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         return TRANSFER_LOST;
     }
 
-    //The receiver says if it can store the file
     if (recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_READY) {
         return TRANSFER_LOST;
     }
@@ -203,7 +199,6 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         }
         nBlock = nRemaining < FRAME_DATA_SIZE ? nRemaining : FRAME_DATA_SIZE;
 
-        //Zeroes sent if file shorter,etc
         nGot = 0;
         if (nFileFd >= 0) {
             nGot = read(nFileFd, aucBlock, nBlock);
@@ -224,7 +219,6 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         close(nFileFd);
     }
 
-    // The receiver checked the size and the MD5
     if (recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_ACK) {
         return TRANSFER_LOST;
     }
@@ -334,7 +328,7 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
 
     *ppsPath = NULL;
 
-    // Header: <KIND>&<FileName>&<FileSize>&<MD5SUM>
+    //Header: <KIND>&<FileName>&<FileSize>&<MD5SUM>
     if (pstHeader->ucType != TYPE_FILE_HEADER) {
         return TRANSFER_LOST;
     }
@@ -345,7 +339,6 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
     psMd5 = strtok(NULL, "&");
     if (psFileKind == NULL || psName == NULL || psSize == NULL || psMd5 == NULL ||
         strcmp(psFileKind, psKind) != 0 || !isMd5Text(psMd5) || atoi(psSize) <= 0) {
-        // Nothing has been sent yet
         sendTextFrame(nFd, TYPE_FILE_READY, FLAGS_ERR, "INVALID_HEADER");
         return TRANSFER_REJECTED;
     }
@@ -369,10 +362,9 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
         return TRANSFER_LOST;
     }
 
-    // N = FileSize / 253
+    //N = FileSize / 253
     nFrames = (nSize + FRAME_DATA_SIZE - 1) / FRAME_DATA_SIZE;
     for (int i = 0; i < nFrames; i++) {
-        // Stopped or broken halfway
         if (isStopped(pnStop) || recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_DATA) {
             close(nFileFd);
             unlink(psPath);
@@ -380,7 +372,6 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
             return TRANSFER_LOST;
         }
         if (write(nFileFd, stFrame.aucData, stFrame.ucDataLength) != stFrame.ucDataLength) {
-            // Keep reading the frames so the connection stays in step
             nWriteOk = 0;
         }
         nTotal += stFrame.ucDataLength;

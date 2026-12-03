@@ -8,12 +8,7 @@
  *
  ***********************************************/
 
-#include <stdlib.h>
-#include <pthread.h>
-#include <sys/socket.h>
-
 #include "client_list.h"
-#include "socket_utils.h"
 
 /***********************************************
  *
@@ -136,8 +131,8 @@ void clientListReap(tClientList *pstList, int nAll) {
     tClientNode **ppstLink;
     tClientNode *pstNode;
 
-    // The nodes are taken out of the list with the mutex locked, but joined
-    // with it unlocked: a thread that is ending needs the mutex to mark itself done
+
+    //Mutex used when nodes are removed. Not used for joins
     pthread_mutex_lock(&pstList->stMutex);
     ppstLink = &pstList->pstHead;
     while (*ppstLink != NULL) {
@@ -155,7 +150,6 @@ void clientListReap(tClientList *pstList, int nAll) {
     while (pstTaken != NULL) {
         pstNode = pstTaken;
         pstTaken = pstNode->pstNext;
-        // After the join nobody else uses the socket or the data of the thread
         pthread_join(pstNode->tThreadId, NULL);
         closeSocket(&pstNode->nFd);
         free(pstNode->pvData);
