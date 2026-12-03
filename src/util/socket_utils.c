@@ -38,6 +38,7 @@ int createServerSocket(const char *psIp, int nPort) {
         return -1;
     }
 
+    //attach socket to IP:port, listen is to queue incoming connections
     if (bind(nFd, (struct sockaddr *)&stAddr, sizeof(stAddr)) < 0 ||
         listen(nFd, LISTEN_BACKLOG) < 0) {
         close(nFd);

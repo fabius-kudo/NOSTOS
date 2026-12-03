@@ -19,7 +19,7 @@
 #define printE(x) write(STDERR_FILENO, x, strlen(x))
 
 char *readDynamic(int nFd, int nUntilNewline);
-char *dupString(const char *psSource);  // heap copy of a string
+char *dupString(const char *psSource);
 void printAndFree(char *psMsg);
 
 #endif  //CUSTOM_DYNAMIC_H
