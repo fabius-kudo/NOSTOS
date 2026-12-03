@@ -12,21 +12,18 @@
 #define CLIENT_LIST_H
 
 #include <pthread.h>
-#include <stdlib.h>
-#include <pthread.h>
-#include <sys/socket.h>
-#include "socket_utils.h"
+
 typedef struct tClientNode {
     pthread_t tThreadId;
-    int nFd;
-    int nDone;
-    void *pvData;
-    struct tClientList *pstList;
+    int nFd;                        // closed by clientListReap, after the join
+    int nDone;                      // set by the thread when it ends
+    void *pvData;                   // data of the thread (its session), freed with the node
+    struct tClientList *pstList;    // so the thread can mark itself done
     struct tClientNode *pstNext;
 } tClientNode;
 
 typedef struct tClientList {
-    pthread_mutex_t stMutex;
+    pthread_mutex_t stMutex;        // protects the list and every nDone flag
     tClientNode *pstHead;
 } tClientList;
 

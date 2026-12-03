@@ -25,7 +25,7 @@ int buildFrame(unsigned char *pucBuf, unsigned char ucType, unsigned char ucFlag
     if (nLen < 0 || nLen > FRAME_DATA_SIZE) {
         return -1;
     }
-    memset(pucBuf, 0, FRAME_SIZE);
+    memset(pucBuf, 0, FRAME_SIZE);          // padding is always 0x00
     pucBuf[0] = ucType;
     pucBuf[1] = ucFlags;
     pucBuf[2] = (unsigned char)nLen;
@@ -51,7 +51,7 @@ void parseFrame(const unsigned char *pucBuf, tFrame *pstFrame) {
     pstFrame->ucFlags = pucBuf[1];
     pstFrame->ucDataLength = pucBuf[2];
     if (pstFrame->ucDataLength > FRAME_DATA_SIZE) {
-        pstFrame->ucDataLength = FRAME_DATA_SIZE;
+        pstFrame->ucDataLength = FRAME_DATA_SIZE;   // never trust the peer
     }
     memcpy(pstFrame->aucData, &pucBuf[3], FRAME_DATA_SIZE);
 }
@@ -117,7 +117,7 @@ int recvFrame(int nFd, tFrame *pstFrame) {
     while (nTotal < FRAME_SIZE) {
         nRead = read(nFd, aucBuf + nTotal, FRAME_SIZE - nTotal);
         if (nRead == 0) {
-            return 0;
+            return 0;                       // disconnected
         }
         if (nRead < 0) {
             return -1;                      

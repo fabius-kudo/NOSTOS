@@ -18,7 +18,7 @@
 #include <fcntl.h>
 
 // Project Includes
-#include "port_config.h"
+#include "port_config.h"            // tProduct
 
 // Custom Type Definitions
 typedef enum {
@@ -31,15 +31,15 @@ typedef enum {
 } tStockResult;
 
 typedef struct {
-    tProduct *pstProducts;
+    tProduct *pstProducts;          // owned: freed by stockDestroy
     int nNumProducts;
-    char *psPath;
-    pthread_mutex_t stMutex;
+    char *psPath;                   // heap copy of the stock.db path
+    pthread_mutex_t stMutex;        // protects the array and the file
 } tStock;
 
 // Prototypes
 int stockInit(tStock *pstStock, tProduct *pstProducts, int nNumProducts, const char *psPath);
-tProduct *stockSnapshot(tStock *pstStock, int *pnNumProducts);
+tProduct *stockSnapshot(tStock *pstStock, int *pnNumProducts);          // caller frees
 tStockResult stockBuy(tStock *pstStock, const char *psName, int nAmount, int *pnCost, char *psCanonical);
 tStockResult stockSell(tStock *pstStock, const char *psName, int nAmount, int *pnIncome, char *psCanonical);
 void stockDestroy(tStock *pstStock);

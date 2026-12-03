@@ -9,11 +9,6 @@
 #ifndef CODE_ISLAND_SERVICE_H
 #define CODE_ISLAND_SERVICE_H
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-
 // Proj Includes
 #include "port_control.h"
 #include "protocol.h"
@@ -23,17 +18,15 @@
 #include "port_config.h"
 #include "file_transfer.h"
 
-#define MAP_PRICE 50
-
 // Custom Type Definitions
 typedef struct {
     int nFd;
-    tPort *pstPort;
-    tStock *pstStock;
-    const tIsland *pstIsland;
+    tPort *pstPort;             // shared: docks and waiting list
+    tStock *pstStock;           // shared: protected by its own mutex
+    const tIsland *pstIsland;   // shared, read-only after startup (routes for BUY MAP)
     const char *psIslandName;
-    char *psShipName;
-    tPortShip stShip;
+    char *psShipName;           // heap copy, set on ARRIVE
+    tPortShip stShip;           // state of this ship in the port (use the port functions)
 } tIslandSession;
 
 //Prototypes

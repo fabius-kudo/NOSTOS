@@ -100,7 +100,7 @@ char *dupString(const char *psSource) {
 
     if (psSource == NULL) return NULL;
 
-    psCopy = malloc(strlen(psSource) + 1);
+    psCopy = malloc(strlen(psSource) + 1); // \0
 
     if (psCopy == NULL) {
         write(STDERR_FILENO, "Error: malloc failed in dupString\n", strlen("Error: malloc failed in dupString\n"));

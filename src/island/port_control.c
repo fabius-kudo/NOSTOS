@@ -8,6 +8,8 @@
  ***********************************************/
 
 #include "port_control.h"
+#include "protocol.h"
+#include "custom_io.h"
 
 /***********************************************
  *
@@ -133,8 +135,8 @@ int portArrive(tPort *pstPort, tPortShip *pstShip, char *psName) {
     int nDocked = 0;
     int nSent;
 
-
-    //check, update, answer under lock
+    // The check, the update and the answer are one locked step: two ships
+    // cannot take the last dock, and no DOCKED can overtake this WAIT
     pthread_mutex_lock(&pstPort->stMutex);
     pstShip->psName = psName;
     if (pstPort->nDocked < pstPort->nDocks) {
@@ -143,7 +145,7 @@ int portArrive(tPort *pstPort, tPortShip *pstShip, char *psName) {
         nDocked = 1;
         nSent = sendTextFrame(pstShip->nFd, TYPE_ISLAND_ARRIVE, FLAGS_OK, "DOCKED");
     } else {
-        //Added at the end, keeps order
+        // Added at the end: the list keeps the order of arrival
         pstShip->pstNext = NULL;
         if (pstPort->pstLast == NULL) {
             pstPort->pstFirst = pstShip;
@@ -186,7 +188,8 @@ tPortState portLeave(tPort *pstPort, tPortShip *pstShip, char **ppsNextName) {
     if (eBefore == PORT_QUEUED) {
         removeWaiting(pstPort, pstShip);
     } else if (eBefore == PORT_DOCKED) {
-        //dock goes to first waiting ship
+        // The dock goes to the first waiting ship that can still be reached.
+        // A ship whose socket is broken is dropped and the next one is tried
         pstNext = takeFirst(pstPort);
         while (pstNext != NULL &&
                sendTextFrame(pstNext->nFd, TYPE_ISLAND_ARRIVE, FLAGS_OK, "DOCKED") != 0) {
@@ -194,7 +197,7 @@ tPortState portLeave(tPort *pstPort, tPortShip *pstShip, char **ppsNextName) {
             pstNext = takeFirst(pstPort);
         }
         if (pstNext != NULL) {
-            //dock stays counted, only changes owner
+            // Hand-off: the dock stays counted, it only changes owner
             pstNext->eState = PORT_DOCKED;
             *ppsNextName = dupString(pstNext->psName);
         } else {
