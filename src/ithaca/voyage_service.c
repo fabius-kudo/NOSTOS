@@ -31,14 +31,14 @@ void handleConnect(tClientSession *pstSession, const tFrame *pstFrame) {
 
     if (pstFrame->ucDataLength == 0) {
         sendTextFrame(pstSession->nFd, TYPE_CONNECT_ITHACA, FLAGS_ERR, "EMPTY_NAME");
-        return;                     // stay connected, let them retry
+        return; //can retry
     }
     if (pstSession->nIdentified) {
         sendTextFrame(pstSession->nFd, TYPE_CONNECT_ITHACA, FLAGS_ERR, "ALREADY_CONNECTED");
         return;
     }
 
-    // frameDataToString always NUL-terminates and truncates to the buffer size
+    //always ends in \0
     frameDataToString(pstFrame, sName, sizeof(sName));
     pstSession->psName = dupString(sName);
     if (pstSession->psName == NULL) {
@@ -111,11 +111,11 @@ void handleListVoyages(tClientSession *pstSession) {
         return;
     }
 
-    // Copy the available voyages under the lock, send them after releasing it.
+    //copy under lock, send after
     pthread_mutex_lock(&pstStore->stMutex);
     for (int i = 0; i < pstStore->nNumVoyages; i++) {
         tVoyage *pstV = &pstStore->pstVoyages[i];
-        // A restarted ship that still owns a voyage lost it at sea is marked as failed
+        //ship restarted with a voyage = lost it
         if (pstV->eState == VOYAGE_ASSIGNED && pstV->sOwner != NULL && strcmp(pstV->sOwner, pstSession->psName) == 0) {
             pstV->eState = VOYAGE_FAILED;
         }
@@ -269,7 +269,6 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
     int nId, nLen = 0;
     int nRes;
 
-    //Get the voyage ID from the frame data
     frameDataToString(pstFrame, sData, sizeof(sData));
     nId = atoi(sData);
     if (sData[0] == '\0' || nId <= 0) {
@@ -277,8 +276,7 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
         return;
     }
 
-    // The object is checked before taking the lock (md5sum runs a child
-    // process): if it cannot be sent, the voyage is not assigned at all
+    //md5 before lock (forks md5sum, slow)
     pstVoyage = findVoyage(pstStore, nId);
     if (pstVoyage != NULL) {
         psPath = objectPath(pstStore, pstVoyage);
@@ -292,7 +290,7 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
 
     pthread_mutex_lock(&pstStore->stMutex);
 
-    //The loop doesnt stop at the match, it also has to check that this ship doesn't already hold another voyage
+    //dont stop at match, ship might already have a voyage
     for (int i = 0; i < pstStore->nNumVoyages; i++) {
         tVoyage *pstV = &pstStore->pstVoyages[i];
 
@@ -336,7 +334,7 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
 
     pthread_mutex_unlock(&pstStore->stMutex);
 
-    // The answer is sent after releasing the lock
+    //answer after unlocking
     if (eRes != ACCEPT_OK) {
         free(psPath);
         sendAcceptError(pstSession, eRes);
@@ -355,8 +353,7 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // OBJECT transfer. The lock is not held: it can take a while, and the
-    // voyage is already assigned to this ship, so nobody else can take it
+    //no lock needed, voyage already this ships
     nRes = sendFile(pstSession->nFd, "OBJECT", psPath, nSize, sMd5, 1, NULL);
     free(psPath);
 
@@ -364,7 +361,7 @@ void handleAccept(tClientSession *pstSession, const tFrame *pstFrame) {
         printF(">>> Object transferred successfully.\n");
         return;
     }
-    // The Odysseus does not have the object: the voyage has failed
+    //object not sent = voyage failed
     failVoyage(pstStore, pstVoyage, pstSession->psName);
     if (asprintf(&psMsg, ">>> The object could not be sent to %s. Voyage %d has failed.\n",
                  pstSession->psName, nId) < 0) {
@@ -409,7 +406,7 @@ int checkClaimedImage(tVoyage *pstVoyage, char *psPath) {
     char *psMsg = NULL;
     char *psFound;
 
-    // The islands name the stamped copy after the original file
+    //stamped name contains original name
     if (strstr(baseName(psPath), baseName(pstVoyage->psFile)) == NULL) {
         printF(">>> The image does not correspond to the voyage.\n");
         return 1;
@@ -468,7 +465,7 @@ int handleClaim(tClientSession *pstSession, const tFrame *pstFrame) {
         return rejectClaim(pstSession, "VOYAGE_NOT_FOUND");
     }
 
-    // Only the Odysseus the voyage is assigned to can claim it
+    //only owner can claim
     pthread_mutex_lock(&pstStore->stMutex);
     nOwned = (pstVoyage->eState == VOYAGE_ASSIGNED && pstVoyage->sOwner != NULL &&
               strcmp(pstVoyage->sOwner, pstSession->psName) == 0);
@@ -483,7 +480,7 @@ int handleClaim(tClientSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // CLAIM transfer. The lock is not held: only this Odysseus owns the voyage
+    //no lock, only this ship owns it
     nRes = receiveFile(pstSession->nFd, "CLAIM", pstStore->psObjectsDir, &psPath, NULL);
     if (nRes == TRANSFER_LOST) {
         printF(">>> The transfer was interrupted. No reward has been granted.\n");
@@ -507,7 +504,7 @@ int handleClaim(tClientSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
-    // Still assigned to this ship? Then it is completed now
+    //check again after transfer
     pthread_mutex_lock(&pstStore->stMutex);
     nOwned = (pstVoyage->eState == VOYAGE_ASSIGNED && pstVoyage->sOwner != NULL &&
               strcmp(pstVoyage->sOwner, pstSession->psName) == 0);
@@ -549,7 +546,7 @@ void serveClient(tClientSession *pstSession) {
     while (!nEnd) {
         int nRet = recvFrame(pstSession->nFd, &stFrame);
         if (nRet <= 0) {
-            break;                  // 0 = peer closed/crashed, -1 = error
+            break; //0 = left, -1 = error
         }
 
         if (stFrame.ucFlags != FLAG_REQUEST) {
@@ -557,7 +554,7 @@ void serveClient(tClientSession *pstSession) {
             continue;
         }
 
-        // Everything except CONNECT requires being identified first
+        //must CONNECT first
         if (stFrame.ucType != TYPE_CONNECT_ITHACA && !pstSession->nIdentified) {
             sendTextFrame(pstSession->nFd, stFrame.ucType, FLAGS_ERR, "NOT_CONNECTED");
             continue;

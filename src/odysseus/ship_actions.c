@@ -22,7 +22,7 @@
 void sayError(const char *psReason) {
     char *psMsg = NULL;
     if (asprintf(&psMsg, "Error: %s\n", psReason) < 0) {
-        psMsg = NULL;   //contents are undefined when asprintf fails
+        psMsg = NULL; //asprintf failed
     }
     printAndFree(psMsg);
 }
@@ -74,7 +74,7 @@ int setLocation(tShip *pstShip, const char *psName) {
     if (psCopy == NULL) {
         return -1;
     }
-    free(pstShip->psLocation); // free(NULL) is fine on the first call
+    free(pstShip->psLocation);
     pstShip->psLocation = psCopy;
     return 0;
 }
@@ -686,7 +686,7 @@ int cmdSail(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
-    // Going home is always possible from an island
+    //can always go back to ithaca
     if (strcasecmp(ppsArgv[0], "Ithaca") == 0) {
         return sailToIthaca(pstShip);
     }
@@ -990,7 +990,7 @@ int queryPrice(tShip *pstShip, const char *psProduct, int *pnPrice) {
         return islandLost(pstShip);
     }
 
-    while (nIndex < nTotal) {                   // read every frame, even after the match
+    while (nIndex < nTotal) { //read all frames
         if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
             return islandLost(pstShip);
         }
@@ -1125,7 +1125,7 @@ int cmdBuy(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         sayError("the island does not sell that product");
         return -1;
     }
-    if (nAmount > pstShip->nMoney / nPrice) { // same as nAmount * nPrice > nMoney, no overflow
+    if (nAmount > pstShip->nMoney / nPrice) { //check if enough gold
         printF("Error: not enough gold.\n");
         return -1;
     }

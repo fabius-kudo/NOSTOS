@@ -156,7 +156,7 @@ void clientListReap(tClientList *pstList, int nAll) {
     while (pstTaken != NULL) {
         pstNode = pstTaken;
         pstTaken = pstNode->pstNext;
-        // After the join nobody else uses the socket or the data of the thread
+        //safe to free after join
         pthread_join(pstNode->tThreadId, NULL);
         closeSocket(&pstNode->nFd);
         free(pstNode->pvData);

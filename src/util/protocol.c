@@ -52,7 +52,7 @@ void parseFrame(const unsigned char *pucBuf, tFrame *pstFrame) {
     pstFrame->ucFlags = pucBuf[1];
     pstFrame->ucDataLength = pucBuf[2];
     if (pstFrame->ucDataLength > FRAME_DATA_SIZE) {
-        pstFrame->ucDataLength = FRAME_DATA_SIZE;   // never trust the peer
+        pstFrame->ucDataLength = FRAME_DATA_SIZE; //dont trust length
     }
     memcpy(pstFrame->aucData, &pucBuf[3], FRAME_DATA_SIZE);
 }

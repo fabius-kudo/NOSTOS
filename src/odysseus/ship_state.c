@@ -11,10 +11,10 @@
 
 #include "ship_state.h"
 
-// Written first, to recognise a valid state file
+//marker to check file is valid
 #define STATE_MARKER 0x4E535431
 
-// Limits used to reject a damaged file instead of allocating nonsense
+//max values to detect broken file
 #define MAX_STATE_TEXT 4096
 #define MAX_STATE_ITEMS 1000
 

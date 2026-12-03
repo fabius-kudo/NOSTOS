@@ -126,7 +126,7 @@ int handleLeave(tIslandSession *pstSession) {
         return 0;
     }
 
-    // Gives the dock to the oldest waiting ship
+    //give dock to next waiting ship
     leavePort(pstSession);
     sendTextFrame(pstSession->nFd, TYPE_ISLAND_LEAVE, FLAGS_OK, "OK");
     return -1;
@@ -158,7 +158,7 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
         return;
     }
 
-    // The routes never change after startup, so they are read without a lock
+    //routes dont change so no lock needed
     const tIsland *pstIsland = pstSession->pstIsland;
     int nTotal = pstIsland->nNumRoutes;
 
@@ -172,7 +172,7 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
         }
         printAndFree(psMsg);
 
-    // One frame for each route
+    //one frame per route
     for (int i = 0; i < nTotal; i++) {
         nLen = snprintf(sReply, sizeof(sReply), "OK&50&%d&%d&%s&%s&%d", i + 1, nTotal,
                         pstIsland->pstRoutes[i].psName, pstIsland->pstRoutes[i].psIpAddress,
@@ -203,14 +203,14 @@ void handleListMarket(tIslandSession *pstSession) {
         return;
     }
 
-    // The copy is made under the stock lock, the frames are sent after it is released
+    //copy under lock, send after
     pstList = stockSnapshot(pstSession->pstStock, &nNum);
     if (pstList == NULL) {
         sendTextFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_ERR, "INTERNAL_ERROR");
         return;
     }
 
-    // Every product plus the map entry
+    //products + map
     //<index>&<total>&<Name>&<Kg>&<Price>
     nTotal = nNum + 1;
     for (int i = 0; i < nNum; i++) {
@@ -276,7 +276,7 @@ int parseTrade(const tFrame *pstFrame, char *psData, int nSize, char **ppsProduc
         return -1;
     }
 
-    // A zero or negative amount is rejected later by the stock
+    //stock checks if amount <= 0
     *pnAmount = atoi(psAmount);
     return 0;
 }
@@ -312,7 +312,7 @@ void handleTrade(tIslandSession *pstSession, const tFrame *pstFrame, int nIsBuy)
         return;
     }
 
-    // The stock locks its own mutex inside these calls
+    //stock locks itself
     if (nIsBuy) {
         eRes = stockBuy(pstSession->pstStock, psProduct, nAmount, &nMoney, sCanonical);
     } else {
@@ -473,7 +473,7 @@ void serveShip(tIslandSession *pstSession) {
     int nEnd = 0;
 
     while (!nEnd) {
-        // 0 = the ship closed the connection or crashed, -1 = error
+        //0 = ship left, -1 = error
         if (recvFrame(pstSession->nFd, &stFrame) <= 0) {
             break;
         }
