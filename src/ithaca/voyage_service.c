@@ -39,7 +39,7 @@ void handleConnect(tClientSession *pstSession, const tFrame *pstFrame) {
     }
 
     // frameDataToString always NUL-terminates and truncates to the buffer size
-    frameDataToString(pstFrame, sName, sizeof(sName));      // local buffer, always NUL-terminated
+    frameDataToString(pstFrame, sName, sizeof(sName));
     pstSession->psName = dupString(sName);
     if (pstSession->psName == NULL) {
         sendTextFrame(pstSession->nFd, TYPE_CONNECT_ITHACA, FLAGS_ERR, "INTERNAL_ERROR");

@@ -33,6 +33,7 @@ typedef enum {
     ACCEPT_INTERNAL_ERROR,
     ACCEPT_NO_OBJECT
 } tAcceptResult;
+// the voyage list, shared by every client thread
 typedef struct {
     tVoyage *pstVoyages;
     int nNumVoyages;
