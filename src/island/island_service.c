@@ -32,8 +32,7 @@ void leavePort(tIslandSession *pstSession) {
     char *psMsg = NULL;
     tPortState eBefore;
 
-    // If the ship was docked, its dock is handed to the oldest waiting ship,
-    // which has already been sent DOCKED when this call returns
+    //dock that was occupied to give the oldest waiting ship
     eBefore = portLeave(pstSession->pstPort, &pstSession->stShip, &psNext);
 
     if (eBefore == PORT_DOCKED) {
