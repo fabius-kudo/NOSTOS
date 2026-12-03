@@ -363,10 +363,8 @@ int rejectDelivery(tIslandSession *pstSession, const char *psReason) {
 /***********************************************
  *
  * @Name: handleDeliver
- * @Def: Handles DELIVER (0x15) from a docked ship: receives its object
- *       (DELIVERY transfer), stamps it with the glyph of this island using
- *       SPHRAGIS, sends the stamped image back (SIGNED transfer) and confirms
- *       the delivery. Both images stay in the folder of the island.
+ * @Def: DELIVER 0x15. receives the object, stamps a copy with sphragis
+ *       and sends the stamped image back to the ship.
  * @Arg: In/Out: pstSession session of the ship
  *       In: pstFrame received request frame (data is "<VoyageID>&<Object>")
  * @Ret: Returns 0 to keep serving the ship, -1 if the connection was lost.

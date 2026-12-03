@@ -16,10 +16,7 @@
 /***********************************************
  *
  * @Name: handleConnect
- * @Def: Handles CONNECT (0x01). Stores the Odysseus name sent in the frame,
- *       marks the session as identified and replies OK. Replies with an
- *       error frame if the name is empty or the client already identified
- *       itself; the connection stays open in both cases.
+ * @Def: CONNECT 0x01. saves the ship name and answers OK (error if empty or already connected).
  * @Arg: In/Out: pstSession session of the requesting client
  *       In: pstFrame received request frame
  * @Ret: None.
