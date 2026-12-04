@@ -32,8 +32,7 @@ void leavePort(tIslandSession *pstSession) {
     char *psMsg = NULL;
     tPortState eBefore;
 
-    // If the ship was docked, its dock is handed to the oldest waiting ship,
-    // which has already been sent DOCKED when this call returns
+    //dock that was occupied to give the oldest waiting ship
     eBefore = portLeave(pstSession->pstPort, &pstSession->stShip, &psNext);
 
     if (eBefore == PORT_DOCKED) {
@@ -93,11 +92,9 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // portArrive takes a free dock or adds the ship to the waiting list, and
-    // sends the answer (DOCKED or WAIT) itself
+    //takes a free dock or adds the ship to the waiting list, sends the answer (DOCKED or WAIT)
     nRes = portArrive(pstSession->pstPort, &pstSession->stShip, pstSession->psShipName);
     if (nRes < 0) {
-        // The ship is gone: serveShip takes it out of the port
         return -1;
     }
     if (nRes == 1) {
@@ -108,8 +105,6 @@ int handleArrive(tIslandSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
-    // Port full. The thread does not sleep: it goes back to reading the
-    // socket, and the ship that frees a dock will send the DOCKED
     if (asprintf(&psMsg, ">>> Port full. %s waiting offshore in the FIFO queue.\n", pstSession->psShipName) < 0) {
         psMsg = NULL;
     }
@@ -131,7 +126,7 @@ int handleLeave(tIslandSession *pstSession) {
         return 0;
     }
 
-    // Gives the dock to the oldest waiting ship
+    //give dock to next waiting ship
     leavePort(pstSession);
     sendTextFrame(pstSession->nFd, TYPE_ISLAND_LEAVE, FLAGS_OK, "OK");
     return -1;
@@ -163,20 +158,21 @@ void handleBuyMap(tIslandSession *pstSession, const tFrame *pstFrame) {
         return;
     }
 
-    // The routes never change after startup, so they are read without a lock
+    //routes dont change so no lock needed
     const tIsland *pstIsland = pstSession->pstIsland;
     int nTotal = pstIsland->nNumRoutes;
 
     if (nTotal == 0) {
         sendTextFrame(pstSession->nFd, TYPE_BUY_MAP, FLAGS_OK, "OK&50&0");
-        if (asprintf(&psMsg, ">>> %s bought the local map.\n", pstSession->psShipName) < 0) {
-            psMsg = NULL;
-        }
-        printAndFree(psMsg);
         return;
     }
 
-    // One frame for each route
+    if (asprintf(&psMsg, ">>> %s bought the local map.\n", pstSession->psShipName) < 0) {
+            psMsg = NULL;
+        }
+        printAndFree(psMsg);
+
+    //one frame per route
     for (int i = 0; i < nTotal; i++) {
         nLen = snprintf(sReply, sizeof(sReply), "OK&50&%d&%d&%s&%s&%d", i + 1, nTotal,
                         pstIsland->pstRoutes[i].psName, pstIsland->pstRoutes[i].psIpAddress,
@@ -207,21 +203,21 @@ void handleListMarket(tIslandSession *pstSession) {
         return;
     }
 
-    // The copy is made under the stock lock; the frames are sent after it is released
+    //copy under lock, send after
     pstList = stockSnapshot(pstSession->pstStock, &nNum);
     if (pstList == NULL) {
         sendTextFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_ERR, "INTERNAL_ERROR");
         return;
     }
 
-    // Every product plus the map entry
+    //products + map
+    //<index>&<total>&<Name>&<Kg>&<Price>
     nTotal = nNum + 1;
     for (int i = 0; i < nNum; i++) {
         nLen = snprintf(sData, sizeof(sData), "%d&%d&%s&%d&%d",
                         i + 1, nTotal, pstList[i].sName, pstList[i].nQuantity, pstList[i].nPrice);
         if (nLen < 0 || nLen > FRAME_DATA_SIZE ||
             sendFrame(pstSession->nFd, TYPE_LIST_MARKET, FLAGS_OK, sData, nLen) != 0) {
-            // The ship is gone: serveShip notices it on the next read
             free(pstList);
             return;
         }
@@ -280,7 +276,7 @@ int parseTrade(const tFrame *pstFrame, char *psData, int nSize, char **ppsProduc
         return -1;
     }
 
-    // A zero or negative amount is rejected later by the stock
+    //stock checks if amount <= 0
     *pnAmount = atoi(psAmount);
     return 0;
 }
@@ -316,7 +312,7 @@ void handleTrade(tIslandSession *pstSession, const tFrame *pstFrame, int nIsBuy)
         return;
     }
 
-    // The stock locks its own mutex inside these calls
+    //stock locks itself
     if (nIsBuy) {
         eRes = stockBuy(pstSession->pstStock, psProduct, nAmount, &nMoney, sCanonical);
     } else {
@@ -367,10 +363,8 @@ int rejectDelivery(tIslandSession *pstSession, const char *psReason) {
 /***********************************************
  *
  * @Name: handleDeliver
- * @Def: Handles DELIVER (0x15) from a docked ship: receives its object
- *       (DELIVERY transfer), stamps it with the glyph of this island using
- *       SPHRAGIS, sends the stamped image back (SIGNED transfer) and confirms
- *       the delivery. Both images stay in the folder of the island.
+ * @Def: DELIVER 0x15. receives the object, stamps a copy with sphragis
+ *       and sends the stamped image back to the ship.
  * @Arg: In/Out: pstSession session of the ship
  *       In: pstFrame received request frame (data is "<VoyageID>&<Object>")
  * @Ret: Returns 0 to keep serving the ship, -1 if the connection was lost.
@@ -405,7 +399,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // DELIVERY transfer: the object is stored in the folder of the island
+    //1 DELIVERY transfer: the object is stored in the folder of the island
     nRes = receiveFile(pstSession->nFd, "DELIVERY", pstIsland->psPath, &psReceived, NULL);
     if (nRes == TRANSFER_LOST) {
         printF(">>> The transfer was interrupted. Nothing has been accepted.\n");
@@ -423,7 +417,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // The stamped copy gets its own name, so the received image is kept as it arrived
+    //2 The stamped copy gets its own name, so the received image is kept as it arrived
     if (asprintf(&psSigned, "%s/signed_%s", pstIsland->psPath, baseName(psReceived)) < 0) {
         psSigned = NULL;
     }
@@ -444,7 +438,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
     }
     printAndFree(psMsg);
 
-    // SIGNED transfer: the island sends as a server
+    //3 SIGNED transfer: the island sends as a server
     nRes = sendFile(pstSession->nFd, "SIGNED", psSigned, nSize, sMd5, 1, NULL);
     free(psSigned);
     if (nRes == TRANSFER_LOST) {
@@ -457,6 +451,7 @@ int handleDeliver(tIslandSession *pstSession, const tFrame *pstFrame) {
         return 0;
     }
 
+    //4 confirmed
     sendTextFrame(pstSession->nFd, TYPE_DELIVER, FLAGS_OK, "OK");
     printF(">>> Transfer completed.\n");
     return 0;
@@ -476,9 +471,7 @@ void serveShip(tIslandSession *pstSession) {
     int nEnd = 0;
 
     while (!nEnd) {
-        // Docked and waiting ships are both read here, so a ship that
-        // disconnects is noticed at once, also while it waits for a dock.
-        // 0 = the ship closed the connection or crashed, -1 = error
+        //0 = ship left, -1 = error
         if (recvFrame(pstSession->nFd, &stFrame) <= 0) {
             break;
         }
@@ -514,9 +507,6 @@ void serveShip(tIslandSession *pstSession) {
         }
     }
 
-    // A ship that vanishes while docked must free its dock, and one that
-    // vanishes while waiting must leave the list. Nothing happens here if it
-    // already left with handleLeave or never arrived
     leavePort(pstSession);
     free(pstSession->psShipName);
     pstSession->psShipName = NULL;

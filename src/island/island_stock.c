@@ -72,7 +72,7 @@ int stockInit(tStock *pstStock, tProduct *pstProducts, int nNumProducts, const c
         pstStock->psPath = NULL;
         return -1;
     }
-    // From now on the stock owns the array (free in stockDestroy)
+    //stock frees this later
     pstStock->pstProducts = pstProducts;
     pstStock->nNumProducts = nNumProducts;
     return 0;
@@ -90,7 +90,7 @@ int stockInit(tStock *pstStock, tProduct *pstProducts, int nNumProducts, const c
 tProduct *stockSnapshot(tStock *pstStock, int *pnNumProducts) {
     tProduct *pstCopy;
 
-    // Copy while locked
+    //copy while locked
     pthread_mutex_lock(&pstStock->stMutex);
     *pnNumProducts = pstStock->nNumProducts;
     pstCopy = malloc(sizeof(tProduct) * (pstStock->nNumProducts > 0 ? pstStock->nNumProducts : 1));
@@ -122,7 +122,7 @@ tStockResult stockBuy(tStock *pstStock, const char *psName, int nAmount, int *pn
         return STOCK_BAD_AMOUNT;
     }
 
-    // Check, update and save while locked
+    //check, update and save locked
     pthread_mutex_lock(&pstStock->stMutex);
     pstP = findProduct(pstStock, psName);
     if (pstP == NULL) {
@@ -132,7 +132,7 @@ tStockResult stockBuy(tStock *pstStock, const char *psName, int nAmount, int *pn
     } else {
         pstP->nQuantity -= nAmount;
         if (saveStock(pstStock) < 0) {
-            // Undo: memory must match the file
+            //undo if save failed
             pstP->nQuantity += nAmount;
             eRes = STOCK_IO_ERROR;
         } else {
@@ -166,16 +166,16 @@ tStockResult stockSell(tStock *pstStock, const char *psName, int nAmount, int *p
         return STOCK_BAD_AMOUNT;
     }
 
-    // Same locked step as in stockBuy
+    //same as buy
     pthread_mutex_lock(&pstStock->stMutex);
     pstP = findProduct(pstStock, psName);
     if (pstP == NULL) {
-        // The island has no price for this product
+        //island doesnt sell this
         eRes = STOCK_NO_PRODUCT;
     } else {
         pstP->nQuantity += nAmount;
         if (saveStock(pstStock) < 0) {
-            // Undo: memory must match the file
+            //undo if save failed
             pstP->nQuantity -= nAmount;
             eRes = STOCK_IO_ERROR;
         } else {

@@ -77,7 +77,6 @@ tVoyage *parseVoyages(char *psVoyagesPath, int *pnNumVoyages) {
     int nCount = 0;
     char *psBuf = NULL;
     char *psBufCopy = NULL;
-    //char *psLine = NULL;
     char *psTok = NULL;
     tVoyage *pstVoyages = NULL;
 
@@ -94,7 +93,7 @@ tVoyage *parseVoyages(char *psVoyagesPath, int *pnNumVoyages) {
         exit(EXIT_FAILURE);
     }
 
-    // First pass: count lines, using a copy since strtok is destructive
+    //count lines on a copy (strtok)
     psBufCopy = dupString(psBuf);
     if (!psBufCopy) {
         write(STDERR_FILENO, "Error: malloc failed\n", strlen("Error: malloc failed\n"));
@@ -115,7 +114,7 @@ tVoyage *parseVoyages(char *psVoyagesPath, int *pnNumVoyages) {
     }
     memset(pstVoyages, 0, sizeof(tVoyage) * nCount);
 
-    // Second pass: parse each line into a Voyage
+    //parse each line
     psTok = strtok(psBuf, " \n"); 
     for (int i = 0; i < nCount; i++) {
         pstVoyages[i].psObject      = dupString(psTok);
@@ -124,7 +123,7 @@ tVoyage *parseVoyages(char *psVoyagesPath, int *pnNumVoyages) {
         pstVoyages[i].nReward       = atoi(strtok(NULL, " \n"));
         psTok = strtok(NULL, " \n");
 
-        pstVoyages[i].nId = i + 1;                   // IDs are the 1-based line number
+        pstVoyages[i].nId = i + 1; //id = line number
         pstVoyages[i].eState = VOYAGE_AVAILABLE;
     }
 

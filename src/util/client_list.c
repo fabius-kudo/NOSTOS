@@ -50,6 +50,7 @@ tClientNode *clientListAdd(tClientList *pstList, int nFd, void *pvData) {
     pstNode->pvData = pvData;
     pstNode->pstList = pstList;
 
+    //new node at head
     pthread_mutex_lock(&pstList->stMutex);
     pstNode->pstNext = pstList->pstHead;
     pstList->pstHead = pstNode;
@@ -136,8 +137,8 @@ void clientListReap(tClientList *pstList, int nAll) {
     tClientNode **ppstLink;
     tClientNode *pstNode;
 
-    // The nodes are taken out of the list with the mutex locked, but joined
-    // with it unlocked: a thread that is ending needs the mutex to mark itself done
+    //locked for removing, unlocked for joining
+    //a thread that is ending needs the mutex to mark itself done
     pthread_mutex_lock(&pstList->stMutex);
     ppstLink = &pstList->pstHead;
     while (*ppstLink != NULL) {
@@ -155,7 +156,7 @@ void clientListReap(tClientList *pstList, int nAll) {
     while (pstTaken != NULL) {
         pstNode = pstTaken;
         pstTaken = pstNode->pstNext;
-        // After the join nobody else uses the socket or the data of the thread
+        //safe to free after join
         pthread_join(pstNode->tThreadId, NULL);
         closeSocket(&pstNode->nFd);
         free(pstNode->pvData);

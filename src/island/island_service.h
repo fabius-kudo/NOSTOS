@@ -21,12 +21,12 @@
 // Custom Type Definitions
 typedef struct {
     int nFd;
-    tPort *pstPort;             // shared: docks and waiting list
-    tStock *pstStock;           // shared: protected by its own mutex
-    const tIsland *pstIsland;   // shared, read-only after startup (routes for BUY MAP)
+    tPort *pstPort; //shared
+    tStock *pstStock; //shared, has own mutex
+    const tIsland *pstIsland; //read only
     const char *psIslandName;
-    char *psShipName;           // heap copy, set on ARRIVE
-    tPortShip stShip;           // state of this ship in the port (use the port functions)
+    char *psShipName; //set on arrive
+    tPortShip stShip; //this ship in the port
 } tIslandSession;
 
 //Prototypes

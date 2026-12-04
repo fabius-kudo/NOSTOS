@@ -21,6 +21,7 @@
 #include "commands.h"
 #include "ship_config.h"
 #include "ship_state.h"
+#include "ship_actions.h"
 
 int gnStop = 0;
 
@@ -34,7 +35,7 @@ int gnStop = 0;
  ***********************************************/
 void handleExit(int nSig) {
     (void)nSig;
-    // Stops extra reads from stdin
+    //stop reading input
     close(STDIN_FILENO);
     gnStop = 1;
 }

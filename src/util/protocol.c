@@ -29,6 +29,7 @@ int buildFrame(unsigned char *pucBuf, unsigned char ucType, unsigned char ucFlag
     pucBuf[0] = ucType;
     pucBuf[1] = ucFlags;
     pucBuf[2] = (unsigned char)nLen;
+    //Data start after the 3 header bytes
     if (nLen > 0 && pData != NULL) {
         memcpy(&pucBuf[3], pData, nLen);
     }
@@ -51,7 +52,7 @@ void parseFrame(const unsigned char *pucBuf, tFrame *pstFrame) {
     pstFrame->ucFlags = pucBuf[1];
     pstFrame->ucDataLength = pucBuf[2];
     if (pstFrame->ucDataLength > FRAME_DATA_SIZE) {
-        pstFrame->ucDataLength = FRAME_DATA_SIZE;   // never trust the peer
+        pstFrame->ucDataLength = FRAME_DATA_SIZE; //dont trust length
     }
     memcpy(pstFrame->aucData, &pucBuf[3], FRAME_DATA_SIZE);
 }
@@ -76,6 +77,7 @@ int sendFrame(int nFd, unsigned char ucType, unsigned char ucFlags, const void *
     if (buildFrame(aucBuf, ucType, ucFlags, pData, nLen) < 0) {
         return -1;
     }
+    //all in one write (threads dont mix)
     if (write(nFd, aucBuf, FRAME_SIZE) != FRAME_SIZE) {
         return -1;
     }
@@ -114,6 +116,7 @@ int recvFrame(int nFd, tFrame *pstFrame) {
     int nTotal = 0;
     ssize_t nRead;
 
+    //TCP stream, keep reading untill full thing rec
     while (nTotal < FRAME_SIZE) {
         nRead = read(nFd, aucBuf + nTotal, FRAME_SIZE - nTotal);
         if (nRead == 0) {

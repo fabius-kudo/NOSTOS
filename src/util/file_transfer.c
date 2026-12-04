@@ -13,6 +13,11 @@
 
 #include "file_transfer.h"
 
+//steps:
+// 1. sender HEADER 0x20 "KIND&FileName&Size&MD5"
+// 2. receiver READY 0x22  OK, or error 
+// 3. sender DATA 0x21
+// 4. receiver ACK 0x23  OK, SIZE_ERROR or MD5_ERROR
 
 /***********************************************
  *
@@ -177,6 +182,7 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
     int nGot;
     tFrame stFrame;
 
+    //1 Header: <KIND>&<FileName>&<FileSize>&<MD5SUM>
     nLen = snprintf(sHeader, sizeof(sHeader), "%s&%s&%d&%s", psKind, baseName(psPath), nSize, psMd5);
     if (nLen < 0 || nLen > FRAME_DATA_SIZE) {
         return TRANSFER_REJECTED;
@@ -185,6 +191,7 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         return TRANSFER_LOST;
     }
 
+    //2 wait for READY
     //The receiver says if it can store the file
     if (recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_READY) {
         return TRANSFER_LOST;
@@ -193,6 +200,7 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         return TRANSFER_REJECTED;
     }
 
+    //3 send DATA
     nFileFd = open(psPath, O_RDONLY);
     while (nRemaining > 0) {
         if (isStopped(pnStop)) {
@@ -224,7 +232,7 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         close(nFileFd);
     }
 
-    // The receiver checked the size and the MD5
+    //4 The receiver checked the size and the MD5
     if (recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_ACK) {
         return TRANSFER_LOST;
     }
@@ -357,6 +365,8 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
         sendTextFrame(nFd, TYPE_FILE_READY, FLAGS_ERR, "INTERNAL_ERROR");
         return TRANSFER_REJECTED;
     }
+
+    //2 create file, answer READY
     nFileFd = open(psPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (nFileFd < 0) {
         free(psPath);
@@ -370,10 +380,11 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
         return TRANSFER_LOST;
     }
 
-    // N = FileSize / 253
+    //3 
+    //N = size/253 rounded up
     nFrames = (nSize + FRAME_DATA_SIZE - 1) / FRAME_DATA_SIZE;
     for (int i = 0; i < nFrames; i++) {
-        // Stopped or broken halfway
+        //ctrl+c or connection lost
         if (isStopped(pnStop) || recvFrame(nFd, &stFrame) != 1 || stFrame.ucType != TYPE_FILE_DATA) {
             close(nFileFd);
             unlink(psPath);
@@ -381,13 +392,14 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
             return TRANSFER_LOST;
         }
         if (write(nFileFd, stFrame.aucData, stFrame.ucDataLength) != stFrame.ucDataLength) {
-            // Keep reading the frames so the connection stays in step
+            //keep reading rest of frames
             nWriteOk = 0;
         }
         nTotal += stFrame.ucDataLength;
     }
     close(nFileFd);
 
+    //4 check size and MD5, answer ACK
     if (nTotal != nSize || !nWriteOk) {
         unlink(psPath);
         free(psPath);
