@@ -29,6 +29,6 @@ matagalls:
 
 With valgrind (full):
 
-valgrind --leak-check=full --show-leak-kinds=all ./ithaca dat/t_ithaca.dat dat/voyages.dat 
-valgrind --leak-check=full --show-leak-kinds=all ./odysseus dat/t_odysseus.dat
-valgrind --leak-check=full --show-leak-kinds=all ./island dat/t_island.dat 'Island Stock'/Aeaea.db 
+valgrind --leak-check=full --show-leak-kinds=all ./ithaca dat/ithaca.dat dat/voyages.dat 
+valgrind --leak-check=full --show-leak-kinds=all ./odysseus dat/polyphemus.dat
+valgrind --leak-check=full --show-leak-kinds=all ./island dat/island.dat 'Island Stock'/Aeaea.db 
