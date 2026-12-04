@@ -21,6 +21,7 @@
 #include "commands.h"
 #include "ship_config.h"
 #include "ship_state.h"
+#include "ship_actions.h"
 
 int gnStop = 0;
 
