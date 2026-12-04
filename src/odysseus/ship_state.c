@@ -96,7 +96,7 @@ int saveShipState(const tShip *pstShip) {
         return -1;
     }
 
-    //write curent ship info into the state file
+    //write current ship info into the state file
     writeInt(nFd, STATE_MARKER, &nOk);
     writeInt(nFd, pstShip->nMoney, &nOk);
     writeInt(nFd, pstShip->stConfig.nNumFoodItems, &nOk);
