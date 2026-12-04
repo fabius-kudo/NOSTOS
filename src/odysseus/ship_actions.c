@@ -157,21 +157,25 @@ int isStranded(const tShip *pstShip) {
  * @Ret: None.
  ***********************************************/
 void releaseShip(tShip *pstShip) {
+    //close sockets
     closeSocket(&pstShip->nIthacaFd);
     closeSocket(&pstShip->nIslandFd);
 
+    //free ship memory
     free(pstShip->psLocation);
     free(pstShip->stVoyage.psObject);
     free(pstShip->stVoyage.psDestination);
     free(pstShip->stVoyage.psObjectPath);
     free(pstShip->stVoyage.psSignedPath);
 
+    //free island data
     for (int i = 0; i < pstShip->nNumIslands; i++) {
         free(pstShip->pstIslands[i].sName);
         free(pstShip->pstIslands[i].sIp);
     }
     free(pstShip->pstIslands);
 
+    //free route data
     for (int i = 0; i < pstShip->nNumRoutes; i++) {
         free(pstShip->pstRoutes[i].sA);
         free(pstShip->pstRoutes[i].sB);
@@ -1145,11 +1149,11 @@ int cmdBuy(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
-    pstShip->nMoney -= nCost;
     if (addCargo(pstShip, psProduct, nBoughtKg) < 0) {  //add cargo to ship
         printE("Error: out of memory.\n");
         return -1;
     }
+    pstShip->nMoney -= nCost;   //only take gold after cargo was succesfully added
 
     saveState(pstShip);
     if (asprintf(&psMsg, "Bought %d kg of %s for %d gold.\n", nBoughtKg, psProduct, nCost) < 0) {
@@ -1588,15 +1592,14 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
 
     if (strcasecmp(pstShip->psLocation, pstShip->stVoyage.psDestination) != 0) {
-        if (asprintf(&psMsg, "Error: %s is not the destination of the voyage (%s).\n",
-                     pstShip->psLocation, pstShip->stVoyage.psDestination) < 0) {
+        if (asprintf(&psMsg, "Error: %s is not the destination of the voyage (%s).\n", pstShip->psLocation, pstShip->stVoyage.psDestination) < 0) {
             psMsg = NULL;
         }
         printAndFree(psMsg);
         return -1;
     }
 
-    //check if object missing (error prevention)
+    //check if object missing (error prevention) and prepare file
     if (pstShip->stVoyage.psObjectPath == NULL || prepareFile(pstShip->stVoyage.psObjectPath, &nSize, sMd5) != 0) {
         printF("Error: the object is missing from the cargo.\n");
         return -1;
@@ -1607,7 +1610,7 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
     }
     printAndFree(psMsg);
 
-    //send <VoyageID>&<Object> request
+    //send <VoyageID>&<Object> request (DELIVER)
     nLen = asprintf(&psRequest, "%d&%s", pstShip->stVoyage.nId, pstShip->stVoyage.psObject);
     if (nLen < 0) {
         printE("Error: out of memory.\n");
@@ -1640,7 +1643,7 @@ int cmdDeliver(tShip *pstShip, int nArgc, char *ppsArgv[]) {
 
     if (nRes == TRANSFER_OK && stFrame.ucType == TYPE_FILE_HEADER) {
         nRes = receiveFileFrom(pstShip->nIslandFd, &stFrame, "SIGNED", pstShip->stConfig.psFilePath, &psSigned, pstShip->pnStop);
-        if (nRes == TRANSFER_LOST || recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
+        if (nRes == TRANSFER_LOST || recvFrame(pstShip->nIslandFd, &stFrame) != 1) {    //receive deliver ok/err frame
             free(psSigned);
             return islandLost(pstShip);
         }
