@@ -55,23 +55,23 @@ int computeMd5(const char *psPath, char *psMd5) {
 
     nPid = fork();
     if (nPid < 0) {
-        close(anPipe[0]);
-        close(anPipe[1]);
+        close(anPipe[0]);   //read
+        close(anPipe[1]);   //write
         return -1;
     }
 
-    if (nPid == 0) {
-        //Child: standard output becomes write of the pipe
+    if (nPid == 0) {    //child
         close(anPipe[0]);
-        dup2(anPipe[1], STDOUT_FILENO);
+        dup2(anPipe[1], STDOUT_FILENO);     //stdout now goes to pipe
         close(anPipe[1]);
-        execlp("md5sum", "md5sum", psPath, (char *)NULL);
+        execlp("md5sum", "md5sum", psPath, (char *)NULL);   //run md5sum command on file
         exit(EXIT_FAILURE);
     }
 
-    //Parent: reads the hash and waits for the child
-    close(anPipe[1]);
-    nBytes = read(anPipe[0], psMd5 + nRead, MD5_LENGTH - nRead);
+    //parent
+    close(anPipe[1]);   //only reads
+    nBytes = read(anPipe[0], psMd5 + nRead, MD5_LENGTH - nRead);    //read hash
+    //loop in case hash dosnt arrrive in one part
     while (nBytes > 0 && nRead + nBytes < MD5_LENGTH) {
         nRead += nBytes;
         nBytes = read(anPipe[0], psMd5 + nRead, MD5_LENGTH - nRead);
@@ -254,13 +254,14 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
 int isMd5Text(const char *psText) {
     int i;
 
+    //check if all char hexadecimal
     for (i = 0; psText[i] != '\0'; i++) {
         if (!((psText[i] >= '0' && psText[i] <= '9') || (psText[i] >= 'a' && psText[i] <= 'f') ||
               (psText[i] >= 'A' && psText[i] <= 'F'))) {
             return 0;
         }
     }
-    return i == MD5_LENGTH;
+    return i == MD5_LENGTH; //return if length is 32 chars
 }
 
 /***********************************************
@@ -342,8 +343,7 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
 
     *ppsPath = NULL;
 
-    //1 check header
-    // Header: <KIND>&<FileName>&<FileSize>&<MD5SUM>
+    //split header: <KIND>&<FileName>&<FileSize>&<MD5SUM>
     if (pstHeader->ucType != TYPE_FILE_HEADER) {
         return TRANSFER_LOST;
     }
@@ -354,6 +354,7 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
     psMd5 = strtok(NULL, "&");
     if (psFileKind == NULL || psName == NULL || psSize == NULL || psMd5 == NULL ||
         strcmp(psFileKind, psKind) != 0 || !isMd5Text(psMd5) || atoi(psSize) <= 0) {
+        //nothing has been sent yet
         sendTextFrame(nFd, TYPE_FILE_READY, FLAGS_ERR, "INVALID_HEADER");
         return TRANSFER_REJECTED;
     }
