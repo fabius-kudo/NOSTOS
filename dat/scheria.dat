@@ -1,0 +1,8 @@
+Scheria
+./str_files/scheria_files
+172.16.214.18 8555
+2
+--- ROUTES ---
+Aeaea 172.16.214.20 8553
+Aeolia 172.16.214.20 8554
+Ismarus 172.16.214.18 8557
