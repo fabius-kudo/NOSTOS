@@ -84,6 +84,7 @@ typedef struct {
     tKnownRoute *pstRoutes;     
     int nNumRoutes;
     int nShouldExit;
+    int nWaiting;   //waiting offshore for a berth
 
     int *pnStop;    //CTRL+C flag of main for files
 } tShip;

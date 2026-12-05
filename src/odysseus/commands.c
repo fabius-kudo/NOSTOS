@@ -269,6 +269,14 @@ int checkArguments(tCmdId eId, int nArgc, char *ppsArgs[]) {
  *
  ***********************************************/
 void executeCommand(tShip *pstShip, tCmdId eId, int nArgc, char *ppsArgs[]) {
+        //only local commands until docked
+    if (pstShip->nWaiting &&
+        (eId == CMD_LIST_MARKET || eId == CMD_BUY || eId == CMD_SELL || eId == CMD_BUY_MAP ||
+         eId == CMD_DELIVER || eId == CMD_SAIL || eId == CMD_CONNECT_ITHACA)) {
+        printF("Error: waiting for a free berth, wait until docked.\n");
+        return;
+    }
+    
     switch (eId) {
         case CMD_CONNECT_ITHACA: cmdConnectIthaca(pstShip, nArgc, ppsArgs); break;
         case CMD_LIST_VOYAGES: cmdListVoyages(pstShip, nArgc, ppsArgs); break;

@@ -24,6 +24,7 @@
 #include "custom_io.h"
 #include "file_transfer.h"
 #include "ship_state.h"
+#include "commands.h"   //processLine while waiting
 
 // Constants
 #define RATION_INTERVAL_MS 5000     //time between eating while waiting

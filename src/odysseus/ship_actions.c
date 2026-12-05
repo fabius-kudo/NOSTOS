@@ -561,16 +561,24 @@ long nowMs(void) {
  *       interrupted). In every 0 case the island socket is closed.
  ***********************************************/
 int waitForDocking(tShip *pstShip, const char *psIsland) {
-    struct pollfd astFds[1];
+    struct pollfd astFds[2];
     tFrame stFrame;
     char sData[FRAME_DATA_SIZE + 1];
     char *psMsg = NULL;
+    char *psLine = NULL;
+    char *apsTokens[MAX_ARGS];
+    int nTokens;
 
     long nNextRation = nowMs() + RATION_INTERVAL_MS;
 
-    //make poll watch island socket
+    //poll watches the island socket and the keyboard
     astFds[0].fd = pstShip->nIslandFd;
     astFds[0].events = POLLIN;
+    astFds[1].fd = STDIN_FILENO;
+    astFds[1].events = POLLIN;
+
+    pstShip->nWaiting = 1;
+    printF("\n$ ");
 
     while (1) {
         long nRemaining = nNextRation - nowMs();
@@ -579,17 +587,21 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
         }
 
         astFds[0].revents = 0;
-        int nRet = poll(astFds, 1, (int)nRemaining);    //check if signal received or timeout
+        astFds[1].revents = 0;
+        int nRet = poll(astFds, 2, (int)nRemaining);
 
-        //a ctrl+c (EINTR) signal arrived or error
+        //ctrl+c (EINTR) or error
         if (nRet < 0) {
+            pstShip->nWaiting = 0;
             pstShip->nShouldExit = 1;
             closeSocket(&pstShip->nIslandFd);
             return 0;
         }
 
-        if (nRet > 0) {
+        //message from the island
+        if (astFds[0].revents != 0) {
             if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
+                pstShip->nWaiting = 0;
                 printF("Error: connection to the island lost.\n");
                 closeSocket(&pstShip->nIslandFd);
                 return 0;
@@ -598,13 +610,32 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
 
             //ok frame with "DOCKED" allows access
             if (stFrame.ucType == TYPE_ISLAND_ARRIVE && stFrame.ucFlags == FLAGS_OK && strcmp(sData, "DOCKED") == 0) {
-                psMsg = NULL;
+                pstShip->nWaiting = 0;
                 if (asprintf(&psMsg, "\n>>> %s has granted access to the port.\n", psIsland) < 0) {
                     psMsg = NULL;
                 }
                 printAndFree(psMsg);
                 return 1;
             }
+        }
+
+        //command typed while waiting
+        if (astFds[1].revents != 0) {
+            psLine = readDynamic(STDIN_FILENO, 1);
+            if (psLine == NULL) {           //stdin closed
+                pstShip->nWaiting = 0;
+                pstShip->nShouldExit = 1;
+                closeSocket(&pstShip->nIslandFd);
+                return 0;
+            }
+            nTokens = tokenizeLine(psLine, apsTokens, MAX_ARGS);
+            processLine(pstShip, apsTokens, nTokens);
+            free(psLine);
+            printF("\n$ ");
+        }
+
+        //not time to eat yet
+        if (nowMs() < nNextRation) {
             continue;
         }
 
@@ -625,6 +656,7 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
                 psMsg = NULL;
             }
             printAndFree(psMsg);
+            pstShip->nWaiting = 0;
             closeSocket(&pstShip->nIslandFd);
 
             //voyage and the object are lost
@@ -632,6 +664,7 @@ int waitForDocking(tShip *pstShip, const char *psIsland) {
             pstShip->nShouldExit = 1;
             return 0;
         }
+        printF("\n$ ");     //prompt back after the ration message
     }
 }
 
