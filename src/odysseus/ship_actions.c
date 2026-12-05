@@ -1327,7 +1327,7 @@ int cmdBuyMap(tShip *pstShip, int nArgc, char *ppsArgv[]) {
         return -1;
     }
 
-    //receive one route per frame
+    //receive one frame per route
     while (nIndex < nTotal) {
         if (recvFrame(pstShip->nIslandFd, &stFrame) != 1) {
             printF("Error: connection to the island lost.\n");
