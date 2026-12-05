@@ -203,7 +203,7 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
     //3 send DATA
     nFileFd = open(psPath, O_RDONLY);
     while (nRemaining > 0) {
-        if (isStopped(pnStop)) {
+        if (isStopped(pnStop)) {    //check if ctrl+c in between frames (odysseus)
             if (nFileFd >= 0) {
                 close(nFileFd);
             }
@@ -214,12 +214,13 @@ int sendFile(int nFd, const char *psKind, const char *psPath, int nSize, const c
         //Zeroes sent if file shorter,etc
         nGot = 0;
         if (nFileFd >= 0) {
-            nGot = read(nFileFd, aucBlock, nBlock);
+            nGot = read(nFileFd, aucBlock, nBlock); //read next block of file
         }
         if (nGot < nBlock) {
-            memset(aucBlock + (nGot > 0 ? nGot : 0), 0, nBlock - (nGot > 0 ? nGot : 0));
+            memset(aucBlock + (nGot > 0 ? nGot : 0), 0, nBlock - (nGot > 0 ? nGot : 0)); //pad with zeroes
         }
 
+        //send next piece of file
         if (sendFrame(nFd, TYPE_FILE_DATA, ucDataFlags, aucBlock, nBlock) != 0) {
             if (nFileFd >= 0) {
                 close(nFileFd);
@@ -391,6 +392,7 @@ int receiveFileFrom(int nFd, const tFrame *pstHeader, const char *psKind, const 
             free(psPath);
             return TRANSFER_LOST;
         }
+        //write data to file
         if (write(nFileFd, stFrame.aucData, stFrame.ucDataLength) != stFrame.ucDataLength) {
             //keep reading rest of frames
             nWriteOk = 0;
